@@ -1,9 +1,12 @@
 """Safe repository access: path confinement, secret exclusion, context selection."""
+import base64
+import os
 import re
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+import httpx
 from .config import get_settings
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".idea"}
@@ -114,3 +117,56 @@ def create_branch_and_patch(approval, workspace_name: str, dest_dir: Path | None
         "commit", "-m", f"nexus: apply approved patch for task {approval.task_id}",
     )
     return dst
+
+
+def _normalize_github_repo(repo: str) -> str:
+    cleaned = repo.strip().rstrip("/")
+    for prefix in ("https://github.com/", "http://github.com/"):
+        if cleaned.startswith(prefix):
+            cleaned = cleaned[len(prefix):]
+    if cleaned.endswith(".git"):
+        cleaned = cleaned[:-4]
+    parts = cleaned.split("/")
+    if len(parts) != 2 or not all(parts):
+        raise ValueError(f"Invalid GitHub repository format: {repo}")
+    return cleaned
+
+
+def push_branch_and_create_pr(repo_dir: Path, approval, project) -> str | None:
+    """Push nexus/<task_id> to GitHub and open a PR; skip if token or repo is missing."""
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    raw_repo = (getattr(project, "github_repository", None) or "").strip()
+    if not token or not raw_repo:
+        return None
+
+    repo = _normalize_github_repo(raw_repo)
+    branch = f"nexus/{approval.task_id}"
+    remote_url = f"https://github.com/{repo}.git"
+    basic = base64.b64encode(f"x-access-token:{token}".encode("utf-8")).decode("ascii")
+    try:
+        _run_git(
+            repo_dir,
+            "-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}",
+            "push", remote_url, f"HEAD:refs/heads/{branch}",
+        )
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError(f"git push to {repo} failed with exit code {exc.returncode}") from None
+
+    base_branch = getattr(project, "default_branch", None) or "main"
+    r = httpx.post(
+        f"https://api.github.com/repos/{repo}/pulls",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+        json={
+            "title": f"NEXUS: patch for task {approval.task_id}",
+            "head": branch,
+            "base": base_branch,
+            "body": f"Automated patch from NEXUS approval `{approval.id}` for task `{approval.task_id}`.",
+        },
+        timeout=30,
+    )
+    r.raise_for_status()
+    return r.json()["html_url"]

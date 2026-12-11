@@ -1,8 +1,10 @@
 import subprocess
 from pathlib import Path
 
+import httpx
 import pytest
 
+from app import workspace as ws_mod
 from app.agents.llm import _demo_diff
 from app.models import Approval
 from app.workspace import create_branch_and_patch, resolve_workspace
@@ -97,3 +99,112 @@ def test_decision_approve_triggers_patch(client, monkeypatch):
     assert r.status_code == 200
     assert r.json()["status"] == "approved"
     assert called == [(tid, "approved", "demo-app")]
+
+
+def test_approval_skips_github_when_token_missing(client, monkeypatch):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setattr(httpx, "post", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("unexpected network call")))
+
+    h = signup(client, "no-token@example.com")
+    p = client.post(
+        f"{API}/projects",
+        headers=h,
+        json={"name": "Demo", "workspace_name": "demo-app", "github_repository": "acme/demo", "test_command": "pytest -q"},
+    ).json()
+    tid = client.post(
+        f"{API}/projects/{p['id']}/tasks",
+        headers=h,
+        json={"description": "Investigate the login bug in auth"},
+    ).json()["task_id"]
+    appr = client.get(f"{API}/tasks/{tid}", headers=h).json()["approvals"][0]
+
+    r = client.post(f"{API}/approvals/{appr['id']}/decision", headers=h, json={"decision": "approve"})
+    assert r.status_code == 200
+    assert r.json()["status"] == "approved"
+    assert "pr_url" not in r.json()["payload"]
+
+
+def test_approval_skips_github_when_repo_missing(client, monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_test_token")
+    monkeypatch.setattr(httpx, "post", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("unexpected network call")))
+
+    h = signup(client, "no-repo@example.com")
+    p = client.post(
+        f"{API}/projects",
+        headers=h,
+        json={"name": "Demo", "workspace_name": "demo-app", "test_command": "pytest -q"},
+    ).json()
+    tid = client.post(
+        f"{API}/projects/{p['id']}/tasks",
+        headers=h,
+        json={"description": "Investigate the login bug in auth"},
+    ).json()["task_id"]
+    appr = client.get(f"{API}/tasks/{tid}", headers=h).json()["approvals"][0]
+
+    r = client.post(f"{API}/approvals/{appr['id']}/decision", headers=h, json={"decision": "approve"})
+    assert r.status_code == 200
+    assert r.json()["status"] == "approved"
+    assert "pr_url" not in r.json()["payload"]
+
+
+def test_approval_pushes_branch_and_opens_pr_mocked(client, monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_secret_123")
+
+    pushed = []
+    orig_run_git = ws_mod._run_git
+
+    def fake_run_git(cwd, *args, input_text=None):
+        if "push" in args:
+            pushed.append((cwd, args))
+            return None
+        return orig_run_git(cwd, *args, input_text=input_text)
+
+    monkeypatch.setattr(ws_mod, "_run_git", fake_run_git)
+
+    pr_requests = []
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        pr_requests.append({"url": url, "headers": headers, "json": json, "timeout": timeout})
+        req = httpx.Request("POST", url)
+        return httpx.Response(201, request=req, json={"html_url": "https://github.com/acme/demo/pull/42"})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+
+    h = signup(client, "pr-test@example.com")
+    p = client.post(
+        f"{API}/projects",
+        headers=h,
+        json={
+            "name": "Demo",
+            "workspace_name": "demo-app",
+            "github_repository": "acme/demo",
+            "default_branch": "develop",
+            "test_command": "pytest -q",
+        },
+    ).json()
+    tid = client.post(
+        f"{API}/projects/{p['id']}/tasks",
+        headers=h,
+        json={"description": "Investigate the login bug in auth"},
+    ).json()["task_id"]
+    appr = client.get(f"{API}/tasks/{tid}", headers=h).json()["approvals"][0]
+
+    r = client.post(f"{API}/approvals/{appr['id']}/decision", headers=h, json={"decision": "approve"})
+    assert r.status_code == 200
+    assert r.json()["status"] == "approved"
+    assert r.json()["payload"]["pr_url"] == "https://github.com/acme/demo/pull/42"
+
+    assert len(pushed) == 1
+    push_args = pushed[0][1]
+    assert "https://github.com/acme/demo.git" in push_args
+    assert f"HEAD:refs/heads/nexus/{tid}" in push_args
+    assert all("ghp_secret_123" not in arg for arg in push_args)
+
+    assert len(pr_requests) == 1
+    assert pr_requests[0]["url"] == "https://api.github.com/repos/acme/demo/pulls"
+    assert pr_requests[0]["headers"]["Authorization"] == "Bearer ghp_secret_123"
+    assert pr_requests[0]["json"]["head"] == f"nexus/{tid}"
+    assert pr_requests[0]["json"]["base"] == "develop"
+
+    persisted = client.get(f"{API}/tasks/{tid}", headers=h).json()["approvals"][0]
+    assert persisted["payload"]["pr_url"] == "https://github.com/acme/demo/pull/42"

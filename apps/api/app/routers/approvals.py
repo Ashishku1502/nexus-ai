@@ -5,7 +5,7 @@ from ..db import get_db
 from ..deps import DECIDER_ROLES, get_current_user, org_roles, task_for_user
 from ..models import Approval, AuditLog, Project, Task, User
 from ..schemas import ApprovalOut, DecisionIn
-from ..workspace import create_branch_and_patch
+from ..workspace import create_branch_and_patch, push_branch_and_create_pr
 
 router = APIRouter(tags=["approvals"])
 
@@ -30,5 +30,10 @@ def decide(approval_id: str, body: DecisionIn, user: User = Depends(get_current_
     db.commit()
     if body.decision == "approve":
         project = db.get(Project, task.project_id)
-        create_branch_and_patch(approval, project.workspace_name)
+        repo_dir = create_branch_and_patch(approval, project.workspace_name)
+        pr_url = push_branch_and_create_pr(repo_dir, approval, project)
+        if pr_url:
+            approval.payload = {**(approval.payload or {}), "pr_url": pr_url}
+            db.commit()
+            db.refresh(approval)
     return approval
