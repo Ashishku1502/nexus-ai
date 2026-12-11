@@ -1,5 +1,8 @@
 """Safe repository access: path confinement, secret exclusion, context selection."""
 import re
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 from .config import get_settings
 
@@ -59,3 +62,55 @@ def select_context(root: Path, task_description: str) -> dict:
     scored.sort(key=lambda x: (-x[0], x[1]))
     picked = scored[:MAX_CONTEXT_FILES]
     return {"tree": tree, "files": {rel: content for _, rel, content in picked}}
+
+
+def _run_git(cwd: Path, *args: str, input_text: str | None = None) -> None:
+    subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        input=input_text,
+        text=True,
+        check=True,
+        capture_output=True,
+    )
+
+
+def create_branch_and_patch(approval, workspace_name: str, dest_dir: Path | None = None) -> Path:
+    """Apply an approved Approval's diff to a copy of the workspace on branch nexus/<task_id>."""
+    if getattr(approval, "status", None) != "approved":
+        raise ValueError("Approval must be approved before applying patch")
+    diff = (getattr(approval, "payload", None) or {}).get("diff") or ""
+    if not diff.strip():
+        raise ValueError("Approval payload contains no diff")
+
+    src = resolve_workspace(workspace_name)
+    dst = Path(dest_dir) if dest_dir else Path(tempfile.mkdtemp(prefix=f"nexus-{approval.task_id}-"))
+    shutil.copytree(
+        src,
+        dst,
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".venv", "node_modules"),
+    )
+
+    if not (dst / ".git").exists():
+        _run_git(dst, "init")
+        _run_git(dst, "add", "-A")
+        _run_git(
+            dst,
+            "-c", "user.name=NEXUS Bot",
+            "-c", "user.email=nexus@local",
+            "commit", "-m", "Initial workspace snapshot",
+        )
+
+    branch = f"nexus/{approval.task_id}"
+    _run_git(dst, "checkout", "-B", branch)
+    patch_text = diff if diff.endswith("\n") else diff + "\n"
+    _run_git(dst, "apply", "--ignore-whitespace", "--whitespace=nowarn", "-", input_text=patch_text)
+    _run_git(dst, "add", "-A")
+    _run_git(
+        dst,
+        "-c", "user.name=NEXUS Bot",
+        "-c", "user.email=nexus@local",
+        "commit", "-m", f"nexus: apply approved patch for task {approval.task_id}",
+    )
+    return dst

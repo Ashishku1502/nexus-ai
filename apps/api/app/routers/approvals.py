@@ -3,8 +3,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import DECIDER_ROLES, get_current_user, org_roles, task_for_user
-from ..models import Approval, AuditLog, Task, User
+from ..models import Approval, AuditLog, Project, Task, User
 from ..schemas import ApprovalOut, DecisionIn
+from ..workspace import create_branch_and_patch
 
 router = APIRouter(tags=["approvals"])
 
@@ -27,5 +28,7 @@ def decide(approval_id: str, body: DecisionIn, user: User = Depends(get_current_
     db.add(AuditLog(organization_id=task.organization_id, actor_id=user.id, task_id=task.id,
                     action=f"approval.{approval.status}", meta={"approval_id": approval.id}))
     db.commit()
-    # Phase 4: on approve, GitHub App creates branch + PR here. Nothing is applied automatically yet.
+    if body.decision == "approve":
+        project = db.get(Project, task.project_id)
+        create_branch_and_patch(approval, project.workspace_name)
     return approval
