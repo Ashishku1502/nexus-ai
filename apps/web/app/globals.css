@@ -1,0 +1,7 @@
+body { font-family: system-ui, sans-serif; margin: 0; background: #0b1020; color: #e6e9f2; }
+main { max-width: 860px; margin: 0 auto; padding: 24px; }
+input, textarea, button { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #334; background: #141b33; color: inherit; }
+button { cursor: pointer; background: #3b5bdb; border: none; } button.alt { background: #8a2c2c; }
+.card { background: #141b33; border-radius: 12px; padding: 16px; margin: 16px 0; }
+pre { background: #0a0f1f; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; } .ev { font-size: 13px; padding: 2px 0; }

@@ -1,0 +1,97 @@
+"""Model adapter: swap models/providers without touching agents."""
+import json
+import os
+import httpx
+from ..config import get_settings
+
+
+class LLM:
+    def complete(self, agent: str, system: str, user: str) -> str:  # pragma: no cover
+        raise NotImplementedError
+
+
+class OllamaLLM(LLM):
+    def complete(self, agent: str, system: str, user: str) -> str:
+        s = get_settings()
+        r = httpx.post(
+            f"{s.ollama_base_url}/api/chat",
+            json={"model": s.llm_model, "stream": False, "format": "json",
+                  "options": {"temperature": 0.1},
+                  "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]},
+            timeout=s.llm_timeout_seconds,
+        )
+        r.raise_for_status()
+        return r.json()["message"]["content"]
+
+
+class GeminiLLM(LLM):
+    """Google Gemini REST API adapter using httpx."""
+
+    def complete(self, agent: str, system: str, user: str) -> str:
+        api_key = os.environ.get("GEMINI_API_KEY")
+        if not api_key:
+            raise ValueError("GEMINI_API_KEY environment variable is required for GeminiLLM")
+        s = get_settings()
+        model = os.environ.get("LLM_MODEL") or "gemini-3.5-flash-lite"
+        r = httpx.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            headers={"x-goog-api-key": api_key},
+            json={
+                "systemInstruction": {"parts": [{"text": system}]},
+                "contents": [{"role": "user", "parts": [{"text": user}]}],
+                "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
+            },
+            timeout=s.llm_timeout_seconds,
+        )
+        r.raise_for_status()
+        return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+
+
+def _demo_diff() -> str:
+    lines = [
+        "--- a/auth.py", "+++ b/auth.py", "@@ -1,8 +1,10 @@",
+        "+import hmac", "+",
+        " USERS = {\"alice\": \"s3cret\"}", " ", " ",
+        " def login(username: str, password: str) -> bool:",
+        "     stored = USERS.get(username)", "     if stored is None:", "         return False",
+        "-    return password.startswith(stored[:3])",
+        "+    return hmac.compare_digest(password.encode(), stored.encode())",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+class MockLLM(LLM):
+    """Deterministic canned answers for the bundled demo-app workspace (tests and offline demos)."""
+
+    def complete(self, agent: str, system: str, user: str) -> str:
+        data = {
+            "repository": {"architecture_summary": "Single-module Python app; auth.py holds login logic.",
+                           "relevant_files": ["auth.py", "test_auth.py"],
+                           "risk_areas": ["credential comparison"], "missing_information": []},
+            "investigator": {"root_cause": "login() compares only the first 3 characters of the password "
+                                           "(startswith on stored[:3]), so any password sharing that prefix is accepted.",
+                             "evidence": [{"file": "auth.py", "detail": "return password.startswith(stored[:3])"}],
+                             "confidence": 0.9},
+            "coding": {"root_cause_addressed": "Prefix-only password check.",
+                       "files_changed": ["auth.py"], "diff": _demo_diff(),
+                       "tests_required": ["wrong password with same prefix is rejected"],
+                       "potential_regressions": []},
+            "security": {"summary": "Constant-time comparison introduced; plaintext demo credentials remain.",
+                         "findings": [{"severity": "low", "file": "auth.py", "line": 3,
+                                       "evidence": "USERS stores plaintext passwords",
+                                       "impact": "Demo only; real systems must hash passwords.",
+                                       "remediation": "Store salted password hashes."}]},
+            "reviewer": {"approval_recommendation": "approve", "blocking_issues": [],
+                         "suggestions": ["Hash stored passwords."],
+                         "evidence": ["Diff replaces prefix check with compare_digest."], "confidence": 0.8},
+        }
+        return json.dumps(data[agent])
+
+
+def get_llm() -> LLM:
+    provider = get_settings().llm_provider
+    if provider == "ollama":
+        return OllamaLLM()
+    if provider == "gemini":
+        return GeminiLLM()
+    return MockLLM()

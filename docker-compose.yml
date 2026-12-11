@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment: { POSTGRES_USER: nexus, POSTGRES_PASSWORD: nexus, POSTGRES_DB: nexus }
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL","pg_isready -U nexus"], interval: 5s, retries: 10 }
+  api:
+    build: ./apps/api
+    env_file: .env
+    depends_on: { postgres: { condition: service_healthy } }
+    ports: ["8000:8000"]
+    volumes: ["./workspaces:/workspaces:ro"]
+  web:
+    build: ./apps/web
+    environment: { NEXT_PUBLIC_API_URL: "http://localhost:8000/api/v1" }
+    ports: ["3000:3000"]
+    depends_on: [api]
+volumes:
+  pgdata:
