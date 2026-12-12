@@ -60,6 +60,7 @@ uvicorn app.main:app --reload              # API & Swagger UI: http://127.0.0.1:
 *(Tests automatically set `WORKSPACES_ROOT`; set `WORKSPACES_ROOT=../../workspaces` only when starting `uvicorn` locally if not configured in `.env`.)*
 
 ### 2. Frontend UI (`apps/web`)
+Built with **Next.js 16 + React 19** (`0` npm audit vulnerabilities): live agent pipeline status badges with durations, colored unified diff viewer, approval gate controls, and clickable GitHub PR links.
 ```bash
 cd apps/web
 npm install
@@ -79,7 +80,7 @@ docker compose up --build
 | Provider | Environment Variables | Notes |
 |---|---|---|
 | **Mock** (default) | `LLM_PROVIDER=mock` | Deterministic offline responses for `demo-app` and `pytest` |
-| **Gemini** | `LLM_PROVIDER=gemini`<br>`GEMINI_API_KEY=...`<br>`LLM_MODEL=gemini-3.5-flash-lite` (optional) | Uses `httpx` against the Gemini REST API (`generateContent`) |
+| **Gemini** | `LLM_PROVIDER=gemini`<br>`GEMINI_API_KEY=...`<br>`LLM_MODEL=gemini-3.5-flash-lite` (optional) | Uses `httpx` against the Gemini REST API (`generateContent`) with exponential backoff retries on `429`/`5xx`/timeouts |
 | **Ollama** | `LLM_PROVIDER=ollama`<br>`LLM_MODEL=qwen2.5-coder:7b` | Local open-source models via `OLLAMA_BASE_URL` |
 
 ---
@@ -96,4 +97,6 @@ Runs with `--network none`, dropped capabilities, memory/CPU/PID limits, timeout
 ## Security & Architecture Notes
 - **Tenant Isolation**: Cross-tenant resource access returns `404` (`apps/api/app/deps.py`).
 - **Prompt-Injection Hygiene**: Untrusted repository data is wrapped in `<untrusted>` tags before reaching agents.
-- **Production Hardening**: Change `JWT_SECRET` to a strong 32+ byte secret, replace the local-dev Postgres password (`nexus`) in `docker-compose.yml`, and issue short-lived stream tokens for SSE (`?token=`) before production deployment.
+- **Short-Lived SSE Stream Tokens**: `POST /api/v1/tasks/{task_id}/stream-token` mints a 60-second task-scoped token (`scope: "sse"`). Full login JWTs are rejected in `?token=` query parameters (`401`).
+- **Production Hardening**: Change `JWT_SECRET` to a strong 32+ byte secret and replace the local-dev Postgres password (`nexus`) in `docker-compose.yml` before production deployment.
+- **Verification**: `pytest -q` runs **21 tests (0 warnings)** covering auth/tenant isolation, BM25 chunked context selection, Gemini retry, local branch/patch creation, mocked GitHub PR creation, and SSE stream tokens.
