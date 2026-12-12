@@ -1,7 +1,45 @@
-body { font-family: system-ui, sans-serif; margin: 0; background: #0b1020; color: #e6e9f2; }
-main { max-width: 860px; margin: 0 auto; padding: 24px; }
-input, textarea, button { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #334; background: #141b33; color: inherit; }
-button { cursor: pointer; background: #3b5bdb; border: none; } button.alt { background: #8a2c2c; }
-.card { background: #141b33; border-radius: 12px; padding: 16px; margin: 16px 0; }
-pre { background: #0a0f1f; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; }
-.row { display: flex; gap: 8px; flex-wrap: wrap; } .ev { font-size: 13px; padding: 2px 0; }
+* { box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0b1020; color: #e6e9f2; line-height: 1.5; }
+main { max-width: 960px; margin: 0 auto; padding: 28px 20px; }
+h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: 0.02em; }
+h3 { margin: 0 0 12px; font-size: 16px; }
+.subtitle { color: #94a3b8; margin: 0 0 20px; font-size: 14px; }
+input, textarea, button { font: inherit; padding: 9px 12px; border-radius: 8px; border: 1px solid #2b3655; background: #0f162c; color: inherit; }
+button { cursor: pointer; background: #3b5bdb; border: none; font-weight: 500; transition: opacity 0.15s; }
+button:hover:not(:disabled) { opacity: 0.9; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.approve { background: #059669; }
+button.alt { background: #be123c; }
+.card { background: #141b33; border: 1px solid #232f4f; border-radius: 12px; padding: 18px; margin: 16px 0; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.between { justify-content: space-between; }
+.ev { font-size: 12px; padding: 4px 0; border-bottom: 1px solid #1e2845; font-family: ui-monospace, SFMono-Regular, monospace; color: #cbd5e1; }
+.ev:last-child { border-bottom: none; }
+.ev-name { color: #93c5fd; margin-right: 6px; }
+
+.pipeline { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; text-transform: capitalize; border: 1px solid transparent; }
+.badge-pending { background: #1e293b; color: #94a3b8; border-color: #334155; }
+.badge-running { background: #1e3a8a; color: #bfdbfe; border-color: #3b82f6; }
+.badge-completed, .badge-approved, .badge-passed { background: #064e3b; color: #6ee7b7; border-color: #10b981; }
+.badge-failed, .badge-rejected, .badge-error { background: #4c0519; color: #fda4af; border-color: #f43f5e; }
+.badge-skipped, .badge-not_run, .badge-request_changes { background: #451a03; color: #fcd34d; border-color: #f59e0b; }
+.badge-awaiting_approval { background: #312e81; color: #c7d2fe; border-color: #6366f1; }
+.badge-ms { font-weight: 400; opacity: 0.85; font-size: 11px; }
+
+.meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 12px 0; }
+.meta-box { background: #0f162c; border: 1px solid #232f4f; border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+.meta-label { color: #94a3b8; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+
+.diff { background: #0a0f1f; border: 1px solid #232f4f; border-radius: 8px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.55; margin: 12px 0; }
+.diff-line { display: flex; white-space: pre; padding: 0 12px; min-width: max-content; }
+.diff-num { color: #475569; width: 32px; user-select: none; flex-shrink: 0; }
+.diff-add { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; }
+.diff-del { background: rgba(244, 63, 94, 0.14); color: #fda4af; }
+.diff-hunk { background: rgba(59, 130, 246, 0.12); color: #93c5fd; }
+.diff-file { color: #e2e8f0; font-weight: 600; background: #111933; }
+.diff-ctx { color: #cbd5e1; }
+
+.pr-link { display: inline-flex; align-items: center; gap: 6px; color: #6ee7b7; text-decoration: none; font-weight: 600; padding: 6px 12px; border-radius: 8px; background: rgba(16, 185, 129, 0.12); border: 1px solid #10b981; }
+.pr-link:hover { background: rgba(16, 185, 129, 0.22); }
+.error-box { background: #3b0f1b; border: 1px solid #be123c; color: #fecdd3; border-radius: 8px; padding: 10px 12px; margin-top: 10px; font-size: 13px; }
