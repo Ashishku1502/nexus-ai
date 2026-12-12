@@ -87,8 +87,9 @@ export default function Home() {
       setTask(null);
       setApprovals([]);
       const r = await call(`/projects/${projectId}/tasks`, { method: "POST", body: JSON.stringify({ description: desc }) });
+      const st = await call(`/tasks/${r.task_id}/stream-token`, { method: "POST" });
       es.current?.close();
-      const src = new EventSource(`${API}/tasks/${r.task_id}/events?token=${token}`);
+      const src = new EventSource(`${API}/tasks/${r.task_id}/events?token=${encodeURIComponent(st.stream_token)}`);
       es.current = src;
       ["task.plan", "agent.started", "agent.completed", "agent.failed", "agent.skipped", "task.finalized", "task.status"].forEach((n) =>
         src.addEventListener(n, (e) => {

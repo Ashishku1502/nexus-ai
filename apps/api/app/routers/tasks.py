@@ -1,5 +1,6 @@
 import json
 import time
+import jwt
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
@@ -9,6 +10,7 @@ from ..deps import DECIDER_ROLES, bearer, get_current_user, org_roles, task_for_
 from ..models import AgentRun, Approval, AuditLog, Project, Task, TaskEvent, User
 from ..runner import run_task
 from ..schemas import AgentRunOut, ApprovalOut, TaskIn, TaskOut
+from ..security import create_stream_token, decode_stream_token
 
 router = APIRouter(tags=["tasks"])
 TERMINAL = {"awaiting_approval", "approved", "rejected", "completed", "failed"}
@@ -55,10 +57,28 @@ def task_agents(task_id: str, user: User = Depends(get_current_user), db: Sessio
     return db.scalars(select(AgentRun).where(AgentRun.task_id == task_id).order_by(AgentRun.started_at)).all()
 
 
+@router.post("/tasks/{task_id}/stream-token")
+def issue_stream_token(task_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    task_for_user(db, user, task_id)
+    ttl = 60
+    return {"stream_token": create_stream_token(user.id, task_id, ttl_seconds=ttl), "expires_in": ttl}
+
+
 @router.get("/tasks/{task_id}/events")
 def task_events(task_id: str, token: str | None = None, creds=Depends(bearer), db: Session = Depends(get_db)):
-    """Server-Sent Events. EventSource cannot send headers, so ?token= is accepted (use short-lived tokens in prod)."""
-    user = user_from_token(db, creds.credentials if creds else token)
+    """Server-Sent Events. Accepts Authorization Bearer header or a short-lived task-scoped ?token=."""
+    if creds:
+        user = user_from_token(db, creds.credentials)
+    elif token:
+        try:
+            payload = decode_stream_token(token, task_id)
+        except jwt.PyJWTError:
+            raise HTTPException(401, "Invalid or expired stream token")
+        user = db.get(User, payload.get("sub"))
+        if not user:
+            raise HTTPException(401, "Invalid stream token")
+    else:
+        raise HTTPException(401, "Missing token")
     task_for_user(db, user, task_id)
 
     def stream():

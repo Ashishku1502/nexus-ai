@@ -34,3 +34,20 @@ def create_token(user_id: str) -> str:
 def decode_token(token: str) -> dict:
     s = get_settings()
     return jwt.decode(token, s.jwt_secret, algorithms=[s.jwt_algorithm])
+
+
+def create_stream_token(user_id: str, task_id: str, ttl_seconds: int = 60) -> str:
+    s = get_settings()
+    exp = datetime.now(timezone.utc) + timedelta(seconds=ttl_seconds)
+    return jwt.encode(
+        {"sub": user_id, "task_id": task_id, "scope": "sse", "exp": exp},
+        s.jwt_secret,
+        algorithm=s.jwt_algorithm,
+    )
+
+
+def decode_stream_token(token: str, task_id: str) -> dict:
+    payload = decode_token(token)
+    if payload.get("scope") != "sse" or payload.get("task_id") != task_id:
+        raise jwt.InvalidTokenError("Invalid stream token scope or task")
+    return payload
