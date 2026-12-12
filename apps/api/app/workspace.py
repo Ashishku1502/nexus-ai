@@ -1,5 +1,8 @@
 """Safe repository access: path confinement, secret exclusion, context selection."""
+import ast
 import base64
+from collections import Counter
+import math
 import os
 import re
 import shutil
@@ -16,6 +19,8 @@ CODE_EXT = {".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java", ".rb", "
 MAX_FILE_BYTES = 100_000
 MAX_CONTEXT_FILES = 8
 MAX_CONTEXT_CHARS = 12_000
+CHUNK_LINES = 60
+MAX_CHUNKS_PER_FILE = 3
 
 
 def resolve_workspace(name: str) -> Path:
@@ -51,20 +56,121 @@ def _read(root: Path, rel: str) -> str | None:
     return raw.decode("utf-8", errors="replace")[:MAX_CONTEXT_CHARS]
 
 
+def _chunk_lines(lines: list[str], start_line: int = 1) -> list[tuple[int, int, str]]:
+    chunks: list[tuple[int, int, str]] = []
+    for i in range(0, len(lines), CHUNK_LINES):
+        block = lines[i:i + CHUNK_LINES]
+        text = "\n".join(block).strip("\n")
+        if text.strip():
+            chunks.append((start_line + i, start_line + i + len(block) - 1, text))
+    return chunks
+
+
+def _chunk_python(content: str) -> list[tuple[int, int, str]]:
+    lines = content.splitlines()
+    if not lines:
+        return []
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return _chunk_lines(lines)
+
+    chunks: list[tuple[int, int, str]] = []
+    cursor = 1
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            decs = [d.lineno for d in getattr(node, "decorator_list", [])]
+            start = min(decs + [node.lineno])
+            end = getattr(node, "end_lineno", None) or node.lineno
+            if start > cursor:
+                chunks.extend(_chunk_lines(lines[cursor - 1:start - 1], start_line=cursor))
+            text = "\n".join(lines[start - 1:end]).strip("\n")
+            if text.strip():
+                chunks.append((start, end, text))
+            cursor = end + 1
+    if cursor <= len(lines):
+        chunks.extend(_chunk_lines(lines[cursor - 1:], start_line=cursor))
+    return chunks or _chunk_lines(lines)
+
+
+def _chunk_file(rel: str, content: str) -> list[tuple[int, int, str]]:
+    if rel.endswith(".py"):
+        return _chunk_python(content)
+    return _chunk_lines(content.splitlines())
+
+
+def _tokenize(text: str) -> list[str]:
+    tokens: list[str] = []
+    for raw in re.findall(r"[a-zA-Z0-9_]+", text):
+        low = raw.lower()
+        tokens.append(low)
+        camel = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", raw).lower()
+        for part in camel.split("_"):
+            if part and part != low:
+                tokens.append(part)
+    return tokens
+
+
+def _bm25_scores(query_tokens: list[str], docs_tokens: list[list[str]], k1: float = 1.5, b: float = 0.75) -> list[float]:
+    n_docs = len(docs_tokens)
+    if n_docs == 0 or not query_tokens:
+        return [0.0] * n_docs
+    avgdl = sum(len(d) for d in docs_tokens) / n_docs or 1.0
+    df: Counter[str] = Counter()
+    doc_tfs: list[Counter[str]] = []
+    for doc in docs_tokens:
+        tf = Counter(doc)
+        doc_tfs.append(tf)
+        for term in tf:
+            df[term] += 1
+
+    unique_q = list(dict.fromkeys(query_tokens))
+    scores: list[float] = []
+    for doc, tf in zip(docs_tokens, doc_tfs):
+        dl = len(doc)
+        score = 0.0
+        for term in unique_q:
+            freq = tf.get(term, 0)
+            if not freq:
+                continue
+            n_df = df.get(term, 0)
+            idf = math.log((n_docs - n_df + 0.5) / (n_df + 0.5) + 1.0)
+            denom = freq + k1 * (1.0 - b + b * dl / avgdl)
+            score += idf * (freq * (k1 + 1.0)) / denom
+        scores.append(score)
+    return scores
+
+
 def select_context(root: Path, task_description: str) -> dict:
     tree = list_files(root)
-    tokens = {t for t in re.findall(r"[a-zA-Z_]{4,}", task_description.lower())}
-    scored = []
+    all_chunks: list[tuple[str, int, int, str]] = []
     for rel in tree:
         content = _read(root, rel)
         if content is None:
             continue
-        hay = (rel + " " + content).lower()
-        score = sum(1 for t in tokens if t in hay)
-        scored.append((score, rel, content))
-    scored.sort(key=lambda x: (-x[0], x[1]))
-    picked = scored[:MAX_CONTEXT_FILES]
-    return {"tree": tree, "files": {rel: content for _, rel, content in picked}}
+        for start, end, text in _chunk_file(rel, content):
+            all_chunks.append((rel, start, end, text))
+
+    q_tokens = _tokenize(task_description)
+    docs_tokens = [_tokenize(f"{rel} {text}") for rel, _, _, text in all_chunks]
+    scores = _bm25_scores(q_tokens, docs_tokens)
+
+    by_file: dict[str, list[tuple[float, int, int, str]]] = {}
+    for (rel, start, end, text), score in zip(all_chunks, scores):
+        by_file.setdefault(rel, []).append((score, start, end, text))
+
+    ranked_files = sorted(
+        by_file.items(),
+        key=lambda item: (-max(c[0] for c in item[1]), item[0]),
+    )[:MAX_CONTEXT_FILES]
+
+    files: dict[str, str] = {}
+    for rel, chunks in ranked_files:
+        top_chunks = sorted(chunks, key=lambda c: (-c[0], c[1]))[:MAX_CHUNKS_PER_FILE]
+        top_chunks.sort(key=lambda c: c[1])
+        rendered = "\n\n".join(f"# {rel}:{start}-{end}\n{text}" for _, start, end, text in top_chunks)
+        files[rel] = rendered[:MAX_CONTEXT_CHARS]
+    return {"tree": tree, "files": files}
 
 
 def _run_git(cwd: Path, *args: str, input_text: str | None = None) -> None:

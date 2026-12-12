@@ -1,6 +1,7 @@
 """Model adapter: swap models/providers without touching agents."""
 import json
 import os
+import time
 import httpx
 from ..config import get_settings
 
@@ -33,18 +34,31 @@ class GeminiLLM(LLM):
             raise ValueError("GEMINI_API_KEY environment variable is required for GeminiLLM")
         s = get_settings()
         model = os.environ.get("LLM_MODEL") or "gemini-3.5-flash-lite"
-        r = httpx.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-            headers={"x-goog-api-key": api_key},
-            json={
-                "systemInstruction": {"parts": [{"text": system}]},
-                "contents": [{"role": "user", "parts": [{"text": user}]}],
-                "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
-            },
-            timeout=s.llm_timeout_seconds,
-        )
-        r.raise_for_status()
-        return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        payload = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": user}]}],
+            "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
+        }
+        headers = {"x-goog-api-key": api_key}
+        last_exc: Exception | None = None
+        for attempt in range(4):
+            try:
+                r = httpx.post(url, headers=headers, json=payload, timeout=s.llm_timeout_seconds)
+                if r.status_code in (429, 500, 502, 503, 504) and attempt < 3:
+                    time.sleep(2 ** attempt)
+                    continue
+                r.raise_for_status()
+                return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+            except (httpx.TimeoutException, httpx.ConnectError) as exc:
+                last_exc = exc
+                if attempt < 3:
+                    time.sleep(2 ** attempt)
+                    continue
+                raise
+        if last_exc:
+            raise last_exc
+        raise RuntimeError("GeminiLLM request failed after retries")
 
 
 def _demo_diff() -> str:

@@ -4,7 +4,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 os.environ.update(DATABASE_URL=f"sqlite:///{tempfile.mkdtemp()}/test.db", LLM_PROVIDER="mock",
-                  SANDBOX_MODE="disabled", WORKSPACES_ROOT=str(ROOT / "workspaces"), JWT_SECRET="test-secret")
+                  SANDBOX_MODE="disabled", WORKSPACES_ROOT=str(ROOT / "workspaces"),
+                  JWT_SECRET="test-secret-key-for-hs256-min-32-bytes")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

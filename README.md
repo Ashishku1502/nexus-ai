@@ -1,121 +1,99 @@
-<div align="center">
+# NEXUS AI — Autonomous AI Developer Workforce
 
-# NEXUS AI
+Multi-agent software-engineering platform orchestrated by **LangGraph** with deterministic test evidence checks, prompt-injection hygiene, and a human-in-the-loop approval gate.
 
-**A multi-agent AI developer workforce that investigates bugs, writes patches, checks security, and waits for your approval.**
+![NEXUS AI — Autonomous Software Engineering Workflow](docs/nexus-workflow.jpg)
 
-![Python](https://img.shields.io/badge/Python-3.12-blue) ![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688) ![LangGraph](https://img.shields.io/badge/LangGraph-orchestration-purple) ![Next.js](https://img.shields.io/badge/Next.js-frontend-black) ![Tests](https://img.shields.io/badge/tests-12%20passing-brightgreen)
+---
 
-</div>
-
-> **Propose-only by design.** Agents never merge or push on their own. Every change needs a human to click Approve.
-
-## Demo
-
-<!-- Add a 2-3 min screen recording (Loom/YouTube) and a screenshot: -->
-<!-- [![Demo video](docs/demo-thumbnail.png)](https://youtu.be/YOUR_VIDEO_ID) -->
-
-*Task:* "Investigate the login bug in auth, fix it and run tests"
-→ 6 agents run live → diff + security findings + test status → **Approve** → local branch `nexus/<task_id>` (and PR when GitHub is configured).
-
-## Why this project
-
-Most AI coding demos generate code and stop. NEXUS covers the whole controlled lifecycle: plan, investigate, patch, verify, review, and human approval, with an audit trail and safety limits at every step.
-
-## Architecture
+## Best-Practice End-to-End Workflow
 
 ```mermaid
 flowchart LR
-    Dev[Developer] --> UI[Next.js UI]
-    UI --> API[FastAPI]
-    API --> DB[(SQLite / Postgres)]
-    API --> G[LangGraph Orchestrator]
-    G --> R[Repository] --> I[Investigator] --> C[Coding] --> T[Test] --> S[Security] --> V[Reviewer]
-    T -. fail, bounded retry .-> C
-    C --> LLM[(Model adapter: Mock / Ollama / Gemini)]
-    T --> SB[Docker sandbox]
-    V --> A{Human approval}
-    A -->|approve| BR[Local branch + commit]
-    BR --> PR[GitHub PR]
-    API -. SSE live events .-> UI
+    A["BM25 Context Selection<br/>(AST + 60-line chunks)"] --> B["Repository Agent"]
+    B --> C["Investigator Agent"]
+    C --> D["Coding Agent"]
+    D --> E["Test Runner<br/>(Docker Sandbox)"]
+    E -- "Failed &lt; max_iterations" --> D
+    E --> F["Security Agent"]
+    F --> G["Reviewer Agent"]
+    G --> H{"Human Approval Gate"}
+    H -- "approve" --> I["Copy Workspace<br/>git apply on nexus/&lt;task_id&gt;"]
+    I --> J["Local Commit<br/>+ GitHub Push &amp; PR"]
+    H -- "reject" --> K["Rejected (No Changes Applied)"]
 ```
 
-## Key features
+### How the Pipeline Guarantees Safe Changes
+1. **Scoped Context (`apps/api/app/workspace.py`)**: Files are split by AST function/class definitions (`.py`) or 60-line blocks, ranked with pure-Python BM25, and filtered to exclude secrets (`.env`, `*.pem`, `*.key`, `id_rsa`, `*secret*`, `*credentials*`).
+2. **Typed Multi-Agent Analysis (`apps/api/app/agents/`)**: `Repository → Investigator → Coding → Test → Security → Reviewer` exchange schema-validated JSON with one corrective retry on invalid output.
+3. **Evidence-Checked Execution (`apps/api/app/orchestrator.py`)**: Until tests execute in the Docker sandbox and pass, test status remains `not_run` and `effective_recommendation` is automatically downgraded from `approve` to `request_changes`.
+4. **Human Approval & Isolated GitHub PR (`apps/api/app/routers/approvals.py`)**:
+   - On `decision == "approve"`, NEXUS copies the project workspace to an isolated directory, checks out `nexus/<task_id>`, applies the diff via `git apply`, and commits locally.
+   - When `GITHUB_TOKEN` and `project.github_repository` are configured, it pushes `nexus/<task_id>` over HTTPS (via `http.extraheader`, never logging or embedding the token in URLs) and opens a Pull Request against `project.default_branch`, storing `pr_url` in the approval payload.
+   - If either `GITHUB_TOKEN` or `github_repository` is missing, it skips the push and keeps the local commit only.
 
-| Area | What it does |
-|---|---|
-| **Agents** | Repository, Investigator, Coding, Test, Security, Reviewer, each with typed JSON output |
-| **Grounding** | Agents may only cite files that exist; invalid output gets one corrective retry |
-| **Honest testing** | Test agent is deterministic. No execution evidence means `not_run`, and "approve" is downgraded |
-| **Safety** | Allowlisted test commands, Docker sandbox (no network, CPU/RAM/time limits), secret files excluded from context, prompt-injection wrapping |
-| **Control** | JWT auth, roles, tenant isolation (cross-tenant requests get 404), audit log, approval gate |
-| **Model adapter** | `mock` (offline), `ollama` (local), `gemini` (hosted). Switch with one env var |
-| **Live view** | Server-Sent Events stream of agent activity |
+---
 
-## Quick start
+## Quickstart (Local Development)
 
+### 1. Backend API (`apps/api`)
+
+**Windows PowerShell:**
 ```powershell
+cd apps\api
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+pytest -q                                  # run full test suite (mock LLM & mocked GitHub)
+uvicorn app.main:app --reload              # API & Swagger UI: http://127.0.0.1:8000/docs
+```
+
+**Linux / macOS:**
+```bash
 cd apps/api
 python -m venv .venv
-.venv\Scripts\activate
+source .venv/bin/activate
 pip install -r requirements.txt
-pytest -q                      # 12 tests, uses the mock model
-uvicorn app.main:app --reload  # open http://127.0.0.1:8000/docs
+pytest -q                                  # run full test suite (mock LLM & mocked GitHub)
+uvicorn app.main:app --reload              # API & Swagger UI: http://127.0.0.1:8000/docs
+```
+*(Tests automatically set `WORKSPACES_ROOT`; set `WORKSPACES_ROOT=../../workspaces` only when starting `uvicorn` locally if not configured in `.env`.)*
+
+### 2. Frontend UI (`apps/web`)
+```bash
+cd apps/web
+npm install
+npm run dev                                # http://localhost:3000
 ```
 
-Try it in Swagger (`/docs`): `register` → `Authorize` → create project (`workspace_name: demo-app`) → create task → `GET /tasks/{id}` → approve.
-
-Frontend (optional): `cd apps/web && npm install && npm run dev` → http://localhost:3000
-
-## Configuration (`apps/api/.env`)
-
-```env
-LLM_PROVIDER=mock            # mock | ollama | gemini
-GEMINI_API_KEY=              # only for gemini
-JWT_SECRET=use-a-long-random-string-32-chars-minimum
-WORKSPACES_ROOT=../../workspaces
-SANDBOX_MODE=disabled        # disabled | docker
-GITHUB_TOKEN=                # optional: enables push + PR on approval
+### 3. Full Stack with Docker
+```bash
+cp .env.example .env
+docker compose up --build
 ```
 
-Never commit `.env`. Use a fine-grained GitHub token limited to one repo.
+---
 
-## Project structure
+## LLM Providers (`apps/api/app/agents/llm.py`)
 
+| Provider | Environment Variables | Notes |
+|---|---|---|
+| **Mock** (default) | `LLM_PROVIDER=mock` | Deterministic offline responses for `demo-app` and `pytest` |
+| **Gemini** | `LLM_PROVIDER=gemini`<br>`GEMINI_API_KEY=...`<br>`LLM_MODEL=gemini-3.5-flash-lite` (optional) | Uses `httpx` against the Gemini REST API (`generateContent`) |
+| **Ollama** | `LLM_PROVIDER=ollama`<br>`LLM_MODEL=qwen2.5-coder:7b` | Local open-source models via `OLLAMA_BASE_URL` |
+
+---
+
+## Real Test Execution (Docker Sandbox)
+```bash
+docker build -f infrastructure/docker/sandbox.Dockerfile -t nexus-sandbox .
+export SANDBOX_MODE=docker
 ```
-apps/api/app/
-  agents/        # llm adapters, base agent, six agents
-  orchestrator.py  # LangGraph graph, bounded retries, finalize logic
-  runner.py      # task execution, events, approvals
-  sandbox.py     # allowlist + Docker isolation
-  workspace.py   # safe repo access + context selection
-  routers/       # auth, projects, tasks, approvals
-apps/web/        # minimal Next.js dashboard
-workspaces/demo-app/  # sample repo with a deliberate login bug
-```
+Runs with `--network none`, dropped capabilities, memory/CPU/PID limits, timeout, and allowlisted commands only. Run the API on a host (not inside a container with the Docker socket mounted) — for AWS, move execution to an isolated Fargate/EC2 tier.
 
-## Roadmap
+---
 
-- [x] Auth, orgs, roles, tenant isolation
-- [x] 6-agent LangGraph pipeline with validation
-- [x] Approval gate, audit log, live SSE events
-- [x] Gemini adapter, local branch + commit on approval
-- [ ] GitHub push + pull request on approval
-- [ ] Better code retrieval (BM25 chunking, then embeddings)
-- [ ] Celery/SQS workers, Postgres RLS, Alembic
-- [ ] Langfuse / OpenTelemetry tracing, cost tracking
-- [ ] Execution replay UI, AWS deployment (Terraform)
-
-## Security notes
-
-- Repository content is treated as untrusted data in every prompt.
-- Run the Docker sandbox on an isolated host, never inside a container with the Docker socket mounted.
-- SSE accepts `?token=` because browsers' EventSource can't set headers. Use short-lived tokens in production.
-
-## Limitations
-
-Early-stage project. Results depend on the model used, and the mock model only works with the bundled demo repo.
-
-## License
-
-MIT (add a `LICENSE` file)
+## Security & Architecture Notes
+- **Tenant Isolation**: Cross-tenant resource access returns `404` (`apps/api/app/deps.py`).
+- **Prompt-Injection Hygiene**: Untrusted repository data is wrapped in `<untrusted>` tags before reaching agents.
+- **Production Hardening**: Change `JWT_SECRET` to a strong 32+ byte secret, replace the local-dev Postgres password (`nexus`) in `docker-compose.yml`, and issue short-lived stream tokens for SSE (`?token=`) before production deployment.

@@ -71,3 +71,28 @@ def test_gemini_llm_requires_api_key(monkeypatch):
 
     with pytest.raises(ValueError, match="GEMINI_API_KEY"):
         GeminiLLM().complete("investigator", "sys", "user")
+
+
+def test_gemini_llm_retries_on_503(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    get_settings.cache_clear()
+
+    attempts = {"count": 0}
+    monkeypatch.setattr("app.agents.llm.time.sleep", lambda *_: None)
+
+    def flaky_post(url, headers=None, json=None, timeout=None):
+        attempts["count"] += 1
+        req = httpx.Request("POST", url)
+        if attempts["count"] == 1:
+            return httpx.Response(503, request=req, json={"error": "Service Unavailable"})
+        return httpx.Response(
+            200,
+            request=req,
+            json={"candidates": [{"content": {"parts": [{"text": '{"retried": true}'}]}}]},
+        )
+
+    monkeypatch.setattr(httpx, "post", flaky_post)
+    out = GeminiLLM().complete("reviewer", "Return JSON.", "Review diff")
+    assert out == '{"retried": true}'
+    assert attempts["count"] == 2

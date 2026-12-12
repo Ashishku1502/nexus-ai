@@ -8,6 +8,9 @@ services:
   api:
     build: ./apps/api
     env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://nexus:nexus@postgres:5432/nexus
+      WORKSPACES_ROOT: /workspaces
     depends_on: { postgres: { condition: service_healthy } }
     ports: ["8000:8000"]
     volumes: ["./workspaces:/workspaces:ro"]
