@@ -1,0 +1,50 @@
+[
+  {
+    "id": "auth-prefix",
+    "workspace": "demo-app",
+    "description": "Investigate the login bug in auth where wrong passwords with the same prefix are accepted, and fix it",
+    "test_command": "pytest -q"
+  },
+  {
+    "id": "pagination-off-by-one",
+    "workspace": "eval-off-by-one",
+    "description": "Fix the off-by-one bug in paginate() so page 1 returns the first page of items instead of skipping them",
+    "test_command": "pytest -q"
+  },
+  {
+    "id": "average-zero-div",
+    "workspace": "eval-zero-div",
+    "description": "Fix average() in stats.py so passing an empty list returns 0.0 instead of raising ZeroDivisionError",
+    "test_command": "pytest -q"
+  },
+  {
+    "id": "mutable-default-arg",
+    "workspace": "eval-mutable-default",
+    "description": "Fix add_tag() in tags.py so separate calls without an explicit tags list do not share state",
+    "test_command": "pytest -q"
+  },
+  {
+    "id": "email-normalization",
+    "workspace": "eval-case-email",
+    "description": "Fix find_user() in users.py so email lookups are case-insensitive and ignore leading/trailing whitespace",
+    "test_command": "pytest -q"
+  },
+  {
+    "id": "discount-clamp",
+    "workspace": "eval-discount-clamp",
+    "description": "Fix apply_discount() in pricing.py so a discount larger than the subtotal clamps the total at 0.0 instead of going negative",
+    "test_command": "pytest -q"
+  },
+  {
+    "id": "leap-year-century",
+    "workspace": "eval-leap-year",
+    "description": "Fix is_leap_year() in calendar_utils.py to follow the Gregorian rule including century years divisible by 100 and 400",
+    "test_command": "pytest -q"
+  },
+  {
+    "id": "rate-limit-boundary",
+    "workspace": "eval-rate-limit",
+    "description": "Fix is_allowed() in limiter.py so requests are rejected once current_count reaches max_requests",
+    "test_command": "pytest -q"
+  }
+]

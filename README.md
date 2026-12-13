@@ -1,12 +1,39 @@
-# NEXUS AI — Autonomous AI Developer Workforce
+# NEXUS AI
 
-Multi-agent software-engineering platform orchestrated by **LangGraph** with deterministic test evidence checks, prompt-injection hygiene, and a human-in-the-loop approval gate.
+**Multi-agent AI developer workforce that investigates bugs, writes minimal patches, runs verification checks, and waits for human approval before opening a GitHub PR.**
 
-![NEXUS AI — Autonomous Software Engineering Workflow](docs/nexus-workflow.jpg)
+> **Demo Video:** *Add your 2–3 min unlisted YouTube walkthrough here (task submission → live SSE events → colored diff → approve → GitHub PR).*
 
 ---
 
-## Best-Practice End-to-End Workflow
+## Real Evaluation Benchmark (`evals/run_evals.py`)
+
+Measured honestly on **8 real Python bug workspaces** using `LLM_PROVIDER=gemini` (`gemini-3.5-flash-lite`) with `evals/run_evals.py` (applies each generated diff to an isolated temp copy and executes `pytest -q`):
+
+**Result: 7/8 patches applied · 6/8 passed tests · 176.4s total (avg 22.1s/task)**
+
+| Task | Workspace | Patch Applied | Tests Passed | Time (s) | Note |
+|---|---|---|---|---:|---|
+| `auth-prefix` | `demo-app` | PASS | FAIL | 39.7 | `TimeoutExpired` (30s pytest timeout on Windows) |
+| `pagination-off-by-one` | `eval-off-by-one` | PASS | PASS | 25.8 | ok |
+| `average-zero-div` | `eval-zero-div` | PASS | PASS | 29.7 | ok |
+| `mutable-default-arg` | `eval-mutable-default` | PASS | PASS | 28.7 | ok |
+| `email-normalization` | `eval-case-email` | PASS | PASS | 11.4 | ok |
+| `discount-clamp` | `eval-discount-clamp` | PASS | PASS | 11.1 | ok |
+| `leap-year-century` | `eval-leap-year` | PASS | PASS | 16.5 | ok |
+| `rate-limit-boundary` | `eval-rate-limit` | FAIL | FAIL | 13.5 | `security` agent hit Gemini `429 Too Many Requests` after retries |
+
+Reproduce locally:
+```powershell
+$env:LLM_PROVIDER="gemini"; $env:GEMINI_API_KEY="your-key"; $env:WORKSPACES_ROOT="workspaces"
+python evals/run_evals.py --provider gemini
+```
+
+---
+
+## Architecture & Workflow
+
+![NEXUS AI — Autonomous Software Engineering Workflow](docs/nexus-workflow.jpg)
 
 ```mermaid
 flowchart LR
@@ -23,18 +50,29 @@ flowchart LR
     H -- "reject" --> K["Rejected (No Changes Applied)"]
 ```
 
-### How the Pipeline Guarantees Safe Changes
-1. **Scoped Context (`apps/api/app/workspace.py`)**: Files are split by AST function/class definitions (`.py`) or 60-line blocks, ranked with pure-Python BM25, and filtered to exclude secrets (`.env`, `*.pem`, `*.key`, `id_rsa`, `*secret*`, `*credentials*`).
-2. **Typed Multi-Agent Analysis (`apps/api/app/agents/`)**: `Repository → Investigator → Coding → Test → Security → Reviewer` exchange schema-validated JSON with one corrective retry on invalid output.
-3. **Evidence-Checked Execution (`apps/api/app/orchestrator.py`)**: Until tests execute in the Docker sandbox and pass, test status remains `not_run` and `effective_recommendation` is automatically downgraded from `approve` to `request_changes`.
-4. **Human Approval & Isolated GitHub PR (`apps/api/app/routers/approvals.py`)**:
-   - On `decision == "approve"`, NEXUS copies the project workspace to an isolated directory, checks out `nexus/<task_id>`, applies the diff via `git apply`, and commits locally.
-   - When `GITHUB_TOKEN` and `project.github_repository` are configured, it pushes `nexus/<task_id>` over HTTPS (via `http.extraheader`, never logging or embedding the token in URLs) and opens a Pull Request against `project.default_branch`, storing `pr_url` in the approval payload.
-   - If either `GITHUB_TOKEN` or `github_repository` is missing, it skips the push and keeps the local commit only.
+---
+
+## Design Decisions
+
+- **Why propose-only (never auto-merge)?** Autonomous LLM patches can introduce subtle regressions or security issues. Keeping a mandatory human approval gate ensures every change is reviewed as a standard Pull Request on branch `nexus/<task_id>`.
+- **Why isolated workspace copies + Docker sandbox?** Patch application runs on a temporary copy (`tempfile.mkdtemp`) so the source workspace stays untouched (even with Docker `:ro` mounts). Test execution in `SANDBOX_MODE=docker` disables networking (`--network none`), drops capabilities, enforces CPU/memory/PID limits, and only allows allowlisted commands.
+- **Why require real test evidence before `approve`?** When tests cannot run (`status: not_run`), the orchestrator deterministically downgrades `effective_recommendation` from `approve` to `request_changes` so agents can never hallucinate a passing build.
+- **Why AST/line chunking + pure-Python BM25?** Keeps context selection lightweight (zero embedding-model/GPU dependencies), respects secret-file exclusions (`.env`, `*.pem`, `*.key`, `*secret*`, `*credentials*`), and ranks targeted function names above noisy files.
+- **Why short-lived SSE stream tokens?** `EventSource` cannot send `Authorization` headers, so `POST /api/v1/tasks/{task_id}/stream-token` mints a 60-second, task-scoped token (`scope: "sse"`). Full login JWTs are rejected in `?token=` query params (`401`).
 
 ---
 
-## Quickstart (Local Development)
+## Limitations
+
+- **External LLM rate limits & latency:** As shown in the eval table above, bursty multi-agent calls can hit Gemini API `429` rate limits or transient `503`s even with exponential backoff retries.
+- **In-process background tasks:** FastAPI `BackgroundTasks` executes task runs in the API process; production deployments should move workers to Celery/SQS.
+- **Dev database setup:** `create_all` is used for local SQLite/dev convenience instead of Alembic migrations and Postgres Row-Level Security.
+- **Docker sandbox hardware footprint:** Running `SANDBOX_MODE=docker` locally is heavier on low-RAM laptops (4 GB); prefer running sandboxed test suites on GitHub Actions or a cloud VM.
+- **Single-file eval benchmarks:** The 8 eval workspaces are small, self-contained Python bugs designed for fast, reproducible measurement rather than large multi-repo refactors.
+
+---
+
+## Quickstart
 
 ### 1. Backend API (`apps/api`)
 
@@ -44,8 +82,8 @@ cd apps\api
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-pytest -q                                  # run full test suite (mock LLM & mocked GitHub)
-uvicorn app.main:app --reload              # API & Swagger UI: http://127.0.0.1:8000/docs
+pytest -q                                  # 21 tests, 0 warnings (mock LLM & mocked GitHub)
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 **Linux / macOS:**
@@ -54,10 +92,9 @@ cd apps/api
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-pytest -q                                  # run full test suite (mock LLM & mocked GitHub)
-uvicorn app.main:app --reload              # API & Swagger UI: http://127.0.0.1:8000/docs
+pytest -q
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
-*(Tests automatically set `WORKSPACES_ROOT`; set `WORKSPACES_ROOT=../../workspaces` only when starting `uvicorn` locally if not configured in `.env`.)*
 
 ### 2. Frontend UI (`apps/web`)
 Built with **Next.js 16 + React 19** (`0` npm audit vulnerabilities): live agent pipeline status badges with durations, colored unified diff viewer, approval gate controls, and clickable GitHub PR links.
@@ -72,6 +109,7 @@ npm run dev                                # http://localhost:3000
 cp .env.example .env
 docker compose up --build
 ```
+*(The default `nexus` Postgres password in `docker-compose.yml` is for local dev only.)*
 
 ---
 
@@ -80,23 +118,16 @@ docker compose up --build
 | Provider | Environment Variables | Notes |
 |---|---|---|
 | **Mock** (default) | `LLM_PROVIDER=mock` | Deterministic offline responses for `demo-app` and `pytest` |
-| **Gemini** | `LLM_PROVIDER=gemini`<br>`GEMINI_API_KEY=...`<br>`LLM_MODEL=gemini-3.5-flash-lite` (optional) | Uses `httpx` against the Gemini REST API (`generateContent`) with exponential backoff retries on `429`/`5xx`/timeouts |
+| **Gemini** | `LLM_PROVIDER=gemini`<br>`GEMINI_API_KEY=...`<br>`LLM_MODEL=gemini-3.5-flash-lite` (optional) | Uses `httpx` against Gemini REST API with exponential backoff retries on `429`/`5xx`/timeouts |
 | **Ollama** | `LLM_PROVIDER=ollama`<br>`LLM_MODEL=qwen2.5-coder:7b` | Local open-source models via `OLLAMA_BASE_URL` |
 
 ---
 
-## Real Test Execution (Docker Sandbox)
-```bash
-docker build -f infrastructure/docker/sandbox.Dockerfile -t nexus-sandbox .
-export SANDBOX_MODE=docker
-```
-Runs with `--network none`, dropped capabilities, memory/CPU/PID limits, timeout, and allowlisted commands only. Run the API on a host (not inside a container with the Docker socket mounted) — for AWS, move execution to an isolated Fargate/EC2 tier.
+## Security Notes
+- **Tenant Isolation:** Cross-tenant resource access returns `404`.
+- **Prompt-Injection Hygiene:** Untrusted repository content is wrapped in `<untrusted>` tags before reaching agents.
+- **No Leaked Tokens:** `GITHUB_TOKEN` is passed via `http.extraheader` (never embedded in git URLs or logged).
+- **Production Checklist:** Set a strong 32+ byte `JWT_SECRET` and replace the local-dev Postgres password (`nexus`) before deploying.
 
----
-
-## Security & Architecture Notes
-- **Tenant Isolation**: Cross-tenant resource access returns `404` (`apps/api/app/deps.py`).
-- **Prompt-Injection Hygiene**: Untrusted repository data is wrapped in `<untrusted>` tags before reaching agents.
-- **Short-Lived SSE Stream Tokens**: `POST /api/v1/tasks/{task_id}/stream-token` mints a 60-second task-scoped token (`scope: "sse"`). Full login JWTs are rejected in `?token=` query parameters (`401`).
-- **Production Hardening**: Change `JWT_SECRET` to a strong 32+ byte secret and replace the local-dev Postgres password (`nexus`) in `docker-compose.yml` before production deployment.
-- **Verification**: `pytest -q` runs **21 tests (0 warnings)** covering auth/tenant isolation, BM25 chunked context selection, Gemini retry, local branch/patch creation, mocked GitHub PR creation, and SSE stream tokens.
+## License
+[MIT](LICENSE)
