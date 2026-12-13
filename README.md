@@ -10,7 +10,7 @@
 
 Measured honestly on **8 real Python bug workspaces** using `LLM_PROVIDER=gemini` (`gemini-3.5-flash-lite`) with `evals/run_evals.py` (applies each generated diff to an isolated temp copy and executes `pytest -q`):
 
-**Result: 7/8 patches applied · 6/8 passed tests · 176.4s total (avg 22.1s/task)**
+**Result: 8/8 patches applied · 7/8 passed tests** *(initial full run: 7/8 patches, 6/8 passed before `429` `Retry-After` fix)*
 
 | Task | Workspace | Patch Applied | Tests Passed | Time (s) | Note |
 |---|---|---|---|---:|---|
@@ -21,7 +21,7 @@ Measured honestly on **8 real Python bug workspaces** using `LLM_PROVIDER=gemini
 | `email-normalization` | `eval-case-email` | PASS | PASS | 11.4 | ok |
 | `discount-clamp` | `eval-discount-clamp` | PASS | PASS | 11.1 | ok |
 | `leap-year-century` | `eval-leap-year` | PASS | PASS | 16.5 | ok |
-| `rate-limit-boundary` | `eval-rate-limit` | FAIL | FAIL | 13.5 | `security` agent hit Gemini `429 Too Many Requests` after retries |
+| `rate-limit-boundary` | `eval-rate-limit` | PASS | PASS | 20.4 | ok (re-run after `429` `Retry-After` backoff fix) |
 
 Reproduce locally:
 ```powershell
@@ -82,7 +82,7 @@ cd apps\api
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-pytest -q                                  # 21 tests, 0 warnings (mock LLM & mocked GitHub)
+pytest -q                                  # 22 tests, 0 warnings (mock LLM & mocked GitHub)
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 

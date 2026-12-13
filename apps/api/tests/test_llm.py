@@ -96,3 +96,35 @@ def test_gemini_llm_retries_on_503(monkeypatch):
     out = GeminiLLM().complete("reviewer", "Return JSON.", "Review diff")
     assert out == '{"retried": true}'
     assert attempts["count"] == 2
+
+
+def test_gemini_llm_respects_retry_after_on_429(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    get_settings.cache_clear()
+
+    sleeps = []
+    attempts = {"count": 0}
+    monkeypatch.setattr("app.agents.llm.time.sleep", lambda s: sleeps.append(s))
+
+    def rate_limited_post(url, headers=None, json=None, timeout=None):
+        attempts["count"] += 1
+        req = httpx.Request("POST", url)
+        if attempts["count"] == 1:
+            return httpx.Response(
+                429,
+                request=req,
+                headers={"Retry-After": "3"},
+                json={"error": "Too Many Requests"},
+            )
+        return httpx.Response(
+            200,
+            request=req,
+            json={"candidates": [{"content": {"parts": [{"text": '{"ok": true}'}]}}]},
+        )
+
+    monkeypatch.setattr(httpx, "post", rate_limited_post)
+    out = GeminiLLM().complete("security", "Return JSON.", "Audit diff")
+    assert out == '{"ok": true}'
+    assert attempts["count"] == 2
+    assert sleeps == [3.0]

@@ -42,18 +42,26 @@ class GeminiLLM(LLM):
         }
         headers = {"x-goog-api-key": api_key}
         last_exc: Exception | None = None
-        for attempt in range(4):
+        max_attempts = 6
+        for attempt in range(max_attempts):
             try:
                 r = httpx.post(url, headers=headers, json=payload, timeout=s.llm_timeout_seconds)
-                if r.status_code in (429, 500, 502, 503, 504) and attempt < 3:
-                    time.sleep(2 ** attempt)
+                if r.status_code in (429, 500, 502, 503, 504) and attempt < max_attempts - 1:
+                    retry_after = r.headers.get("Retry-After")
+                    delay = min(2 ** attempt * (1.5 if r.status_code == 429 else 1.0), 20.0)
+                    if retry_after:
+                        try:
+                            delay = min(max(float(retry_after), 0.5), 30.0)
+                        except ValueError:
+                            pass
+                    time.sleep(delay)
                     continue
                 r.raise_for_status()
                 return r.json()["candidates"][0]["content"]["parts"][0]["text"]
             except (httpx.TimeoutException, httpx.ConnectError) as exc:
                 last_exc = exc
-                if attempt < 3:
-                    time.sleep(2 ** attempt)
+                if attempt < max_attempts - 1:
+                    time.sleep(min(2 ** attempt, 20))
                     continue
                 raise
         if last_exc:
