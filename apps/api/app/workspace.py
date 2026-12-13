@@ -214,7 +214,7 @@ def create_branch_and_patch(approval, workspace_name: str, dest_dir: Path | None
     branch = f"nexus/{approval.task_id}"
     _run_git(dst, "checkout", "-B", branch)
     patch_text = diff if diff.endswith("\n") else diff + "\n"
-    _run_git(dst, "apply", "--ignore-whitespace", "--whitespace=nowarn", "-", input_text=patch_text)
+    _run_git(dst, "apply", "--recount", "--ignore-whitespace", "--whitespace=nowarn", "-", input_text=patch_text)
     _run_git(dst, "add", "-A")
     _run_git(
         dst,

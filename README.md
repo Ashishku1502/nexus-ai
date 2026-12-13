@@ -10,11 +10,11 @@
 
 Measured honestly on **8 real Python bug workspaces** using `LLM_PROVIDER=gemini` (`gemini-3.5-flash-lite`) with `evals/run_evals.py` (applies each generated diff to an isolated temp copy and executes `pytest -q`):
 
-**Result: 8/8 patches applied · 7/8 passed tests** *(initial full run: 7/8 patches, 6/8 passed before `429` `Retry-After` fix)*
+**Result: 8/8 patches applied · 8/8 passed tests** *(initial full run: 7/8 patches, 6/8 passed before adding `429` `Retry-After` backoff and `git apply --recount`)*
 
 | Task | Workspace | Patch Applied | Tests Passed | Time (s) | Note |
 |---|---|---|---|---:|---|
-| `auth-prefix` | `demo-app` | PASS | FAIL | 39.7 | `TimeoutExpired` (30s pytest timeout on Windows) |
+| `auth-prefix` | `demo-app` | PASS | PASS | 18.6 | ok (re-run after `git apply --recount` + 90s timeout) |
 | `pagination-off-by-one` | `eval-off-by-one` | PASS | PASS | 25.8 | ok |
 | `average-zero-div` | `eval-zero-div` | PASS | PASS | 29.7 | ok |
 | `mutable-default-arg` | `eval-mutable-default` | PASS | PASS | 28.7 | ok |

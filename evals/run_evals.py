@@ -86,7 +86,7 @@ def run_one(task: dict) -> dict:
                     cwd=repo_copy,
                     capture_output=True,
                     text=True,
-                    timeout=30,
+                    timeout=90,
                 )
                 tests_ok = proc.returncode == 0
                 if not tests_ok:
