@@ -78,6 +78,19 @@ export default function Home() {
   const [msg, setMsg] = useState("");
   const es = useRef<EventSource | null>(null);
 
+  const formatDetail = (detail: unknown, fallback: string) => {
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) {
+      return detail
+        .map((d: any) => {
+          const loc = Array.isArray(d?.loc) ? d.loc.filter((x: unknown) => x !== "body").join(".") : "";
+          return d?.msg ? (loc ? `${loc}: ${d.msg}` : String(d.msg)) : JSON.stringify(d);
+        })
+        .join("; ");
+    }
+    return detail ? JSON.stringify(detail) : fallback;
+  };
+
   const call = async (path: string, init: RequestInit = {}, tk = token) => {
     const r = await fetch(API + path, {
       ...init,
@@ -86,7 +99,10 @@ export default function Home() {
         ...(tk ? { Authorization: `Bearer ${tk}` } : {}),
       },
     });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText);
+    if (!r.ok) {
+      const body = await r.json().catch(() => ({}));
+      throw new Error(formatDetail(body?.detail, r.statusText));
+    }
     return r.json();
   };
 
