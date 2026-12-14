@@ -1,15 +1,30 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
+from alembic import command
+from alembic.config import Config
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 from .config import get_settings
-from .db import Base, engine
+from .db import engine
 from .routers import approvals, auth, projects, tasks
+
+
+def _run_migrations() -> None:
+    api_dir = Path(__file__).resolve().parents[1]
+    cfg = Config(str(api_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(api_dir / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", get_settings().database_url)
+    cfg.attributes["skip_logging"] = True
+    tables = set(inspect(engine).get_table_names())
+    if tables and "alembic_version" not in tables:
+        command.stamp(cfg, "head")
+    command.upgrade(cfg, "head")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(engine)  # replace with Alembic migrations before production
+    _run_migrations()
     yield
 
 
