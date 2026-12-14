@@ -66,7 +66,7 @@ flowchart LR
 
 - **External LLM rate limits & latency:** As shown in the eval table above, bursty multi-agent calls can hit Gemini API `429` rate limits or transient `503`s even with exponential backoff retries.
 - **In-process background tasks:** FastAPI `BackgroundTasks` executes task runs in the API process; production deployments should move workers to Celery/SQS.
-- **Dev database setup:** `create_all` is used for local SQLite/dev convenience instead of Alembic migrations and Postgres Row-Level Security.
+- **Database migrations:** Schema migrations are managed by **Alembic** (`apps/api/alembic/`, auto-applied on startup via `alembic upgrade head`); Postgres Row-Level Security is not yet enabled (tenant isolation is enforced in the API dependency layer).
 - **Docker sandbox hardware footprint:** Running `SANDBOX_MODE=docker` locally is heavier on low-RAM laptops (4 GB); prefer running sandboxed test suites on GitHub Actions or a cloud VM.
 - **Single-file eval benchmarks:** The 8 eval workspaces are small, self-contained Python bugs designed for fast, reproducible measurement rather than large multi-repo refactors.
 
@@ -110,6 +110,11 @@ cp .env.example .env
 docker compose up --build
 ```
 *(The default `nexus` Postgres password in `docker-compose.yml` is for local dev only.)*
+
+### 4. Deploy to Cloud (Render + Vercel)
+- **API (`apps/api`)**: One-click Blueprint via [render.yaml](render.yaml) (Docker + managed Postgres + auto `alembic upgrade head`).
+- **Web (`apps/web`)**: Import repo in Vercel with Root Directory `apps/web` and `NEXT_PUBLIC_API_URL` pointing to your Render API.
+- Full step-by-step instructions: [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ---
 

@@ -3,7 +3,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from app.config import get_settings
-from app.db import Base
+from app.db import Base, normalize_db_url
 from app import models  # noqa: F401 - register all SQLAlchemy models
 
 config = context.config
@@ -14,7 +14,7 @@ target_metadata = Base.metadata
 
 
 def _db_url() -> str:
-    return config.get_main_option("sqlalchemy.url") or get_settings().database_url
+    return normalize_db_url(config.get_main_option("sqlalchemy.url") or get_settings().database_url)
 
 
 def run_migrations_offline() -> None:
