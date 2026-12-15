@@ -84,7 +84,11 @@ export default function Home() {
       return detail
         .map((d: any) => {
           const loc = Array.isArray(d?.loc) ? d.loc.filter((x: unknown) => x !== "body").join(".") : "";
-          return d?.msg ? (loc ? `${loc}: ${d.msg}` : String(d.msg)) : JSON.stringify(d);
+          const rawMsg = d?.msg ? String(d.msg) : "";
+          if (loc === "email" && rawMsg.includes("match pattern")) {
+            return "Please enter a valid email address (e.g. dev@example.com)";
+          }
+          return rawMsg ? (loc ? `${loc}: ${rawMsg}` : rawMsg) : JSON.stringify(d);
         })
         .join("; ");
     }
@@ -117,11 +121,25 @@ export default function Home() {
   };
 
   const auth = async (mode: "login" | "register") => {
+    const cleanEmail = email.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) {
+      setMsg("Please enter a valid email address (e.g. dev@example.com).");
+      return;
+    }
+    if (!password) {
+      setMsg("Please enter your password.");
+      return;
+    }
+    if (mode === "register" && password.length < 8) {
+      setMsg("Password must be at least 8 characters.");
+      return;
+    }
     try {
       setMsg("");
       setAuthBusy(true);
-      const t = await call(`/auth/${mode}`, { method: "POST", body: JSON.stringify({ email, password }) }, null);
+      const t = await call(`/auth/${mode}`, { method: "POST", body: JSON.stringify({ email: cleanEmail, password }) }, null);
       setToken(t.access_token);
+      setEmail(cleanEmail);
       await ensureProject(workspaceName, t.access_token);
     } catch (e: any) {
       setMsg(String(e.message));
