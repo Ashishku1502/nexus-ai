@@ -436,12 +436,15 @@ export default function Home() {
               </span>
             </div>
             <div className="pipeline-list">
-              {AGENTS.map((name) => {
+              {AGENTS.map((name, idx) => {
                 const st = agentStates[name]?.status ?? "pending";
                 const ms = agentStates[name]?.durationMs;
                 return (
                   <div className="step-row" key={name}>
-                    <span className="step-name">{name}</span>
+                    <div className="step-left">
+                      <span className="step-num">{idx + 1}</span>
+                      <span className="step-name">{name}</span>
+                    </div>
                     <div className="row">
                       {typeof ms === "number" && <span className="step-ms">{ms}ms</span>}
                       <span className={`badge badge-${st}`}>
