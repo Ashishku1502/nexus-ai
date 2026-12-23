@@ -30,12 +30,19 @@ class ProjectIn(BaseModel):
     organization_id: str | None = None
 
 
+class ProjectPatch(BaseModel):
+    github_repository: str | None = None
+    default_branch: str | None = Field(default=None, min_length=1, max_length=100)
+    test_command: str | None = Field(default=None, max_length=300)
+
+
 class ProjectOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
     organization_id: str
     name: str
     workspace_name: str
+    github_repository: str | None = None
     default_branch: str
     test_command: str | None
 

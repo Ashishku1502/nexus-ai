@@ -72,6 +72,11 @@ export default function Home() {
   const [password, setPassword] = useState("");
   const [workspaceName, setWorkspaceName] = useState("demo-app");
   const [projectId, setProjectId] = useState<string | null>(null);
+  const [githubRepo, setGithubRepo] = useState("");
+  const [defaultBranch, setDefaultBranch] = useState("main");
+  const [testCommand, setTestCommand] = useState("pytest -q");
+  const [showRepoConfig, setShowRepoConfig] = useState(false);
+  const [savingProject, setSavingProject] = useState(false);
   const [desc, setDesc] = useState(WORKSPACES[0].prompt);
   const [events, setEvents] = useState<Ev[]>([]);
   const [agentStates, setAgentStates] = useState<Record<string, AgentState>>({});
@@ -131,15 +136,53 @@ export default function Home() {
     const match = Array.isArray(existing) ? existing.find((p: any) => p.workspace_name === ws) : null;
     if (match) {
       setProjectId(match.id);
+      setGithubRepo(match.github_repository ?? "");
+      setDefaultBranch(match.default_branch ?? "main");
+      setTestCommand(match.test_command ?? "pytest -q");
       return match.id as string;
     }
     const p = await call(
       "/projects",
-      { method: "POST", body: JSON.stringify({ name: ws, workspace_name: ws, test_command: "pytest -q" }) },
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: ws,
+          workspace_name: ws,
+          github_repository: githubRepo.trim() || null,
+          default_branch: defaultBranch.trim() || "main",
+          test_command: testCommand.trim() || null,
+        }),
+      },
       tk
     );
     setProjectId(p.id);
+    setGithubRepo(p.github_repository ?? "");
+    setDefaultBranch(p.default_branch ?? "main");
+    setTestCommand(p.test_command ?? "pytest -q");
     return p.id as string;
+  };
+
+  const saveProjectConfig = async () => {
+    try {
+      setMsg("");
+      setSavingProject(true);
+      const pid = projectId ?? (await ensureProject(workspaceName));
+      const updated = await call(`/projects/${pid}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          github_repository: githubRepo.trim() || null,
+          default_branch: defaultBranch.trim() || "main",
+          test_command: testCommand.trim() || null,
+        }),
+      });
+      setGithubRepo(updated.github_repository ?? "");
+      setDefaultBranch(updated.default_branch ?? "main");
+      setTestCommand(updated.test_command ?? "");
+    } catch (e: any) {
+      setMsg(String(e.message));
+    } finally {
+      setSavingProject(false);
+    }
   };
 
   const auth = async (mode: "login" | "register") => {
@@ -379,20 +422,73 @@ export default function Home() {
           <section className="card">
             <div className="card-header">
               <h2 className="card-title">Task Prompt</h2>
-              <select
-                aria-label="Workspace"
-                style={{ width: "auto", padding: "6px 10px", fontSize: 12.5 }}
-                value={workspaceName}
-                disabled={busy}
-                onChange={(e) => switchWorkspace(e.target.value)}
-              >
-                {WORKSPACES.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.label}
-                  </option>
-                ))}
-              </select>
+              <div className="row">
+                <button
+                  type="button"
+                  className="chip"
+                  disabled={busy}
+                  onClick={() => setShowRepoConfig((v) => !v)}
+                >
+                  {showRepoConfig ? "Hide Repo Settings" : "Repo / PR Settings"}
+                </button>
+                <select
+                  aria-label="Workspace"
+                  style={{ width: "auto", padding: "6px 10px", fontSize: 12.5 }}
+                  value={workspaceName}
+                  disabled={busy}
+                  onChange={(e) => switchWorkspace(e.target.value)}
+                >
+                  {WORKSPACES.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
+
+            {showRepoConfig && (
+              <div className="summary-box" style={{ marginTop: 0, marginBottom: 14 }}>
+                <div className="meta-label">GitHub PR &amp; Test Settings</div>
+                <div className="meta-grid" style={{ marginBottom: 10 }}>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="label">GitHub Repo (owner/repo)</label>
+                    <input
+                      placeholder="owner/repo (optional)"
+                      value={githubRepo}
+                      disabled={busy || savingProject}
+                      onChange={(e) => setGithubRepo(e.target.value)}
+                    />
+                  </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="label">Base Branch</label>
+                    <input
+                      placeholder="main"
+                      value={defaultBranch}
+                      disabled={busy || savingProject}
+                      onChange={(e) => setDefaultBranch(e.target.value)}
+                    />
+                  </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="label">Test Command</label>
+                    <input
+                      placeholder="pytest -q"
+                      value={testCommand}
+                      disabled={busy || savingProject}
+                      onChange={(e) => setTestCommand(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="row between">
+                  <span className="muted" style={{ fontSize: 12 }}>
+                    Optional: set GitHub repo to open a PR when approving a patch.
+                  </span>
+                  <button type="button" className="secondary" disabled={busy || savingProject} onClick={saveProjectConfig}>
+                    {savingProject ? "Saving..." : "Save Settings"}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <textarea rows={3} value={desc} onChange={(e) => setDesc(e.target.value)} />
 
