@@ -302,6 +302,16 @@ export default function Home() {
     );
   };
 
+  const reuseTask = (t: any) => {
+    if (!t) return;
+    if (typeof t.description === "string") setDesc(t.description);
+    if (Array.isArray(t.execution_plan) && t.execution_plan.length > 0) {
+      const valid = AGENTS.filter((a) => t.execution_plan.includes(a));
+      if (valid.length > 0) setEnabledAgents(valid);
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const start = async () => {
     if (desc.trim().length < 10) {
       setMsg("Task description must be at least 10 characters.");
@@ -564,10 +574,15 @@ export default function Home() {
             <section className="card">
               <div className="card-header">
                 <h2 className="card-title">Patch Proposal & Verification</h2>
-                <span className={`badge badge-${task.status}`}>
-                  <span className="dot" />
-                  {String(task.status).replace(/_/g, " ")}
-                </span>
+                <div className="row">
+                  <button type="button" className="chip" disabled={busy} onClick={() => reuseTask(task)}>
+                    Load in Prompt
+                  </button>
+                  <span className={`badge badge-${task.status}`}>
+                    <span className="dot" />
+                    {String(task.status).replace(/_/g, " ")}
+                  </span>
+                </div>
               </div>
 
               <div className="meta-grid">
@@ -659,6 +674,12 @@ export default function Home() {
 
           {task?.error && (
             <section className="card">
+              <div className="card-header">
+                <h2 className="card-title">Task Error</h2>
+                <button type="button" className="chip" disabled={busy} onClick={() => reuseTask(task)}>
+                  Load in Prompt
+                </button>
+              </div>
               <div className="error-box" style={{ marginTop: 0 }}>
                 <b>Task error:</b> {task.error}
               </div>
