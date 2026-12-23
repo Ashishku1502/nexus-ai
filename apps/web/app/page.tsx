@@ -85,6 +85,7 @@ export default function Home() {
   const [task, setTask] = useState<any>(null);
   const [approvals, setApprovals] = useState<any[]>([]);
   const [history, setHistory] = useState<any[]>([]);
+  const [historyFilter, setHistoryFilter] = useState("all");
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [enabledAgents, setEnabledAgents] = useState<string[]>([...AGENTS]);
   const [busy, setBusy] = useState(false);
@@ -754,36 +755,55 @@ export default function Home() {
           <section className="card">
             <div className="card-header">
               <h2 className="card-title">Recent Tasks</h2>
-              <button className="chip" type="button" disabled={busy} onClick={() => loadHistory().catch((e) => setMsg(String(e.message)))}>
-                Refresh
-              </button>
-            </div>
-            {history.length === 0 ? (
-              <div className="muted">No past tasks yet.</div>
-            ) : (
-              <div className="history-list">
-                {history.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    disabled={busy}
-                    className={`history-item${task?.id === item.id ? " active" : ""}`}
-                    onClick={() => openTask(item.id)}
-                  >
-                    <div className="row between" style={{ width: "100%" }}>
-                      <span className={`badge badge-${item.status}`}>
-                        <span className="dot" />
-                        {String(item.status).replace(/_/g, " ")}
-                      </span>
-                      <span className="muted mono" style={{ fontSize: 11 }}>
-                        {new Date(item.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                      </span>
-                    </div>
-                    <span className="history-desc">{item.description}</span>
-                  </button>
-                ))}
+              <div className="row">
+                <select
+                  aria-label="Filter tasks by status"
+                  style={{ width: "auto", padding: "4px 8px", fontSize: 12 }}
+                  value={historyFilter}
+                  disabled={busy}
+                  onChange={(e) => setHistoryFilter(e.target.value)}
+                >
+                  <option value="all">All</option>
+                  <option value="awaiting_approval">Awaiting approval</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="failed">Failed</option>
+                </select>
+                <button className="chip" type="button" disabled={busy} onClick={() => loadHistory().catch((e) => setMsg(String(e.message)))}>
+                  Refresh
+                </button>
               </div>
-            )}
+            </div>
+            {(() => {
+              const filtered = historyFilter === "all" ? history : history.filter((item) => item.status === historyFilter);
+              if (filtered.length === 0) {
+                return <div className="muted">{history.length === 0 ? "No past tasks yet." : "No matching tasks."}</div>;
+              }
+              return (
+                <div className="history-list">
+                  {filtered.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={busy}
+                      className={`history-item${task?.id === item.id ? " active" : ""}`}
+                      onClick={() => openTask(item.id)}
+                    >
+                      <div className="row between" style={{ width: "100%" }}>
+                        <span className={`badge badge-${item.status}`}>
+                          <span className="dot" />
+                          {String(item.status).replace(/_/g, " ")}
+                        </span>
+                        <span className="muted mono" style={{ fontSize: 11 }}>
+                          {new Date(item.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                        </span>
+                      </div>
+                      <span className="history-desc">{item.description}</span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
           </section>
 
           <section className="card">
