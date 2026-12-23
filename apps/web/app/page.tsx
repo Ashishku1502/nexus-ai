@@ -661,32 +661,45 @@ export default function Home() {
   if (!token) {
     return (
       <div className="auth-wrap">
-        <div className="landing">
-          <div className="landing-hero">
-            <div className="row between">
-              <div className="brand">
-                <div className="brand-mark">N</div>
-                <div>
-                  <div className="brand-title">NEXUS AI</div>
-                  <div className="brand-sub">Autonomous Developer Workforce</div>
-                </div>
-              </div>
-              <div className="row">
-                <button className="chip" type="button" onClick={() => setShowAbout(true)}>
-                  About
-                </button>
-                <button className="chip" type="button" onClick={toggleTheme}>
-                  {theme === "dark" ? "Light" : "Dark"}
-                </button>
-              </div>
+        <header className="landing-nav">
+          <div className="brand">
+            <div className="brand-mark">N</div>
+            <div>
+              <div className="brand-title">NEXUS AI</div>
+              <div className="brand-sub">Autonomous Developer Workforce</div>
             </div>
+          </div>
+          <div className="row">
+            {apiHealthy !== null && (
+              <span className={`badge ${apiHealthy ? "badge-completed" : "badge-failed"}`}>
+                <span className="dot" />
+                {apiHealthy ? "API online" : "API offline"}
+              </span>
+            )}
+            <button className="chip" type="button" onClick={() => setShowAbout(true)}>
+              About
+            </button>
+            <button className="chip" type="button" onClick={toggleTheme}>
+              {theme === "dark" ? "Light mode" : "Dark mode"}
+            </button>
+          </div>
+        </header>
 
+        <main className="landing">
+          <div className="landing-hero">
             <h1 className="hero-title">
               Fix software bugs with <span className="hero-accent">AI agents</span> — you stay in control.
             </h1>
             <p className="hero-sub">
               Describe a bug in plain English. Six specialized agents locate the files, find the root cause, write a minimal diff, run safety checks, and wait for your approval before anything changes.
             </p>
+
+            <div className="steps-strip" aria-label="How it works">
+              <span className="step-pill"><b>1</b> Describe bug</span>
+              <span className="step-pill"><b>2</b> Agents investigate</span>
+              <span className="step-pill"><b>3</b> Checks run</span>
+              <span className="step-pill"><b>4</b> You approve</span>
+            </div>
 
             <div className="feature-grid">
               <div className="feature-card">
@@ -705,14 +718,8 @@ export default function Home() {
 
             <div className="auth-pills" style={{ margin: 0 }}>
               <span className="pill">8 Ready Demo Workspaces</span>
-              <span className="pill">Offline Mock Mode</span>
+              <span className="pill">Offline Mock Mode (No API Key)</span>
               <span className="pill">GitHub PR Ready</span>
-              {apiHealthy !== null && (
-                <span className={`badge ${apiHealthy ? "badge-completed" : "badge-failed"}`}>
-                  <span className="dot" />
-                  {apiHealthy ? "API online" : "API offline"}
-                </span>
-              )}
             </div>
           </div>
 
@@ -823,7 +830,14 @@ export default function Home() {
             )}
             {msg && <div className="error-box">{msg}</div>}
           </div>
-        </div>
+        </main>
+
+        <footer className="landing-footer">
+          <span>NEXUS AI — Propose-only multi-agent developer workforce</span>
+          <a href="https://github.com/Ashishku1502/nexus-ai" target="_blank" rel="noopener noreferrer">
+            GitHub →
+          </a>
+        </footer>
         {renderAboutModal()}
       </div>
     );
