@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+const DEFAULT_API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 const AGENTS = ["repository", "investigator", "coding", "test", "security", "reviewer"] as const;
 const WORKSPACES = [
   { id: "demo-app", label: "demo-app (auth prefix bug)", prompt: "Investigate the login bug in auth, fix it and run tests" },
@@ -98,6 +98,9 @@ export default function Home() {
   const [showRepoConfig, setShowRepoConfig] = useState(false);
   const [savingProject, setSavingProject] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [apiBase, setApiBase] = useState(DEFAULT_API);
+  const [apiBaseInput, setApiBaseInput] = useState(DEFAULT_API);
+  const [showSettings, setShowSettings] = useState(false);
   const [apiHealthy, setApiHealthy] = useState<boolean | null>(null);
   const [desc, setDesc] = useState(WORKSPACES[0].prompt);
   const [events, setEvents] = useState<Ev[]>([]);
@@ -135,10 +138,10 @@ export default function Home() {
     return detail ? JSON.stringify(detail) : fallback;
   };
 
-  const call = async (path: string, init: RequestInit = {}, tk = token) => {
+  const call = async (path: string, init: RequestInit = {}, tk = token, base = apiBase) => {
     let r: Response;
     try {
-      r = await fetch(API + path, {
+      r = await fetch(base + path, {
         ...init,
         headers: {
           "Content-Type": "application/json",
@@ -147,7 +150,7 @@ export default function Home() {
         },
       });
     } catch {
-      throw new Error(`Cannot reach API (${API}). Make sure the backend server is running.`);
+      throw new Error(`Cannot reach API (${base}). Make sure the backend server is running.`);
     }
     if (!r.ok) {
       if (r.status === 401 && tk) {
@@ -167,16 +170,25 @@ export default function Home() {
     const savedTheme = window.localStorage.getItem("nexus_theme") === "light" ? "light" : "dark";
     setTheme(savedTheme);
     document.documentElement.dataset.theme = savedTheme;
+    const savedApi = (window.localStorage.getItem("nexus_api_url") || "").trim().replace(/\/+$/, "");
+    const activeApi = savedApi || DEFAULT_API;
+    setApiBase(activeApi);
+    setApiBaseInput(activeApi);
     const savedToken = window.sessionStorage.getItem("nexus_token");
     const savedEmail = window.sessionStorage.getItem("nexus_email") ?? "";
     if (savedToken) {
       setToken(savedToken);
       setEmail(savedEmail);
-      ensureProject(workspaceName, savedToken)
-        .then(() => Promise.all([loadHistory(savedToken), loadAuditLogs(savedToken), loadMe(savedToken)]))
+      ensureProject(workspaceName, savedToken, activeApi)
+        .then(() => Promise.all([loadHistory(savedToken, activeApi), loadAuditLogs(savedToken, activeApi), loadMe(savedToken, activeApi)]))
         .catch(() => {});
     }
-    const healthUrl = `${API.replace(/\/api\/v1$/, "")}/health`;
+    return () => es.current?.close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const healthUrl = `${apiBase.replace(/\/api\/v1$/, "")}/health`;
     const checkHealth = () => {
       fetch(healthUrl)
         .then((r) => setApiHealthy(r.ok))
@@ -184,15 +196,11 @@ export default function Home() {
     };
     checkHealth();
     const timer = window.setInterval(checkHealth, 5000);
-    return () => {
-      window.clearInterval(timer);
-      es.current?.close();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => window.clearInterval(timer);
+  }, [apiBase]);
 
-  const ensureProject = async (ws: string, tk = token) => {
-    const existing = await call("/projects", {}, tk);
+  const ensureProject = async (ws: string, tk = token, base = apiBase) => {
+    const existing = await call("/projects", {}, tk, base);
     const match = Array.isArray(existing) ? existing.find((p: any) => p.workspace_name === ws) : null;
     if (match) {
       setProjectId(match.id);
@@ -296,18 +304,18 @@ export default function Home() {
     }
   };
 
-  const loadHistory = async (tk = token) => {
-    const items = await call("/tasks", {}, tk);
+  const loadHistory = async (tk = token, base = apiBase) => {
+    const items = await call("/tasks", {}, tk, base);
     setHistory(Array.isArray(items) ? items : []);
   };
 
-  const loadAuditLogs = async (tk = token) => {
-    const items = await call("/audit-logs", {}, tk);
+  const loadAuditLogs = async (tk = token, base = apiBase) => {
+    const items = await call("/audit-logs", {}, tk, base);
     setAuditLogs(Array.isArray(items) ? items : []);
   };
 
-  const loadMe = async (tk = token) => {
-    const profile = await call("/auth/me", {}, tk);
+  const loadMe = async (tk = token, base = apiBase) => {
+    const profile = await call("/auth/me", {}, tk, base);
     setMe(profile);
   };
 
@@ -392,7 +400,7 @@ export default function Home() {
       });
       const st = await call(`/tasks/${r.task_id}/stream-token`, { method: "POST" });
       es.current?.close();
-      const src = new EventSource(`${API}/tasks/${r.task_id}/events?token=${encodeURIComponent(st.stream_token)}`);
+      const src = new EventSource(`${apiBase}/tasks/${r.task_id}/events?token=${encodeURIComponent(st.stream_token)}`);
       es.current = src;
       ["task.plan", "agent.started", "agent.completed", "agent.failed", "agent.skipped", "task.finalized", "task.status"].forEach((n) =>
         src.addEventListener(n, (e) => {
@@ -444,6 +452,117 @@ export default function Home() {
     window.localStorage.setItem("nexus_theme", next);
   };
 
+  const saveApiUrl = () => {
+    const cleaned = apiBaseInput.trim().replace(/\/+$/, "") || DEFAULT_API;
+    setApiBase(cleaned);
+    setApiBaseInput(cleaned);
+    if (cleaned === DEFAULT_API) window.localStorage.removeItem("nexus_api_url");
+    else window.localStorage.setItem("nexus_api_url", cleaned);
+    setMsg("");
+  };
+
+  const resetApiUrl = () => {
+    window.localStorage.removeItem("nexus_api_url");
+    setApiBase(DEFAULT_API);
+    setApiBaseInput(DEFAULT_API);
+    setMsg("");
+  };
+
+  const renderSettingsModal = () =>
+    showSettings ? (
+      <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Settings" onClick={() => setShowSettings(false)}>
+        <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div className="card-header">
+            <h2 className="card-title">Settings</h2>
+            <button className="chip" type="button" onClick={() => setShowSettings(false)}>
+              Close
+            </button>
+          </div>
+
+          <div className="summary-box" style={{ marginTop: 0 }}>
+            <div className="meta-label">Appearance</div>
+            <div className="row between">
+              <span className="muted" style={{ fontSize: 12.5 }}>
+                Current theme: <b>{theme === "dark" ? "Dark" : "Light"}</b>
+              </span>
+              <button className="chip" type="button" onClick={toggleTheme}>
+                Switch to {theme === "dark" ? "Light" : "Dark"} mode
+              </button>
+            </div>
+          </div>
+
+          <div className="summary-box">
+            <div className="row between" style={{ marginBottom: 6 }}>
+              <div className="meta-label" style={{ marginBottom: 0 }}>API Connection</div>
+              {apiHealthy !== null && (
+                <span className={`badge ${apiHealthy ? "badge-completed" : "badge-failed"}`}>
+                  <span className="dot" />
+                  {apiHealthy ? "API online" : "API offline"}
+                </span>
+              )}
+            </div>
+            <div className="field" style={{ marginBottom: 8 }}>
+              <label className="label">Backend API Base URL</label>
+              <input
+                value={apiBaseInput}
+                placeholder="http://localhost:8000/api/v1"
+                onChange={(e) => setApiBaseInput(e.target.value)}
+              />
+            </div>
+            <div className="row">
+              <button type="button" className="secondary" onClick={saveApiUrl}>
+                Save API URL
+              </button>
+              <button type="button" className="chip" onClick={resetApiUrl}>
+                Reset default
+              </button>
+            </div>
+          </div>
+
+          {token && (
+            <>
+              <div className="summary-box">
+                <div className="meta-label">Account &amp; Organization</div>
+                <div style={{ fontSize: 13 }}>
+                  <div><b>Email:</b> {me?.email ?? email}</div>
+                  {me?.full_name && <div><b>Name:</b> {me.full_name}</div>}
+                  {me?.organizations?.[0] && (
+                    <div>
+                      <b>Organization:</b> {me.organizations[0].name} ({me.organizations[0].role})
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="summary-box">
+                <div className="meta-label">Repository &amp; Test Defaults ({workspaceName})</div>
+                <div className="field">
+                  <label className="label">GitHub Repo (owner/repo)</label>
+                  <input value={githubRepo} placeholder="owner/repo (optional)" onChange={(e) => setGithubRepo(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label className="label">Base Branch</label>
+                  <input value={defaultBranch} placeholder="main" onChange={(e) => setDefaultBranch(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label className="label">Test Command</label>
+                  <input value={testCommand} placeholder="pytest -q" onChange={(e) => setTestCommand(e.target.value)} />
+                </div>
+                <div className="row between">
+                  <button type="button" className="secondary" disabled={savingProject} onClick={saveProjectConfig}>
+                    {savingProject ? "Saving..." : "Save Repo Settings"}
+                  </button>
+                  <button type="button" className="danger" onClick={() => { setShowSettings(false); signOut(); }}>
+                    Sign out
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    ) : null;
+
   const signOut = () => {
     es.current?.close();
     window.sessionStorage.removeItem("nexus_token");
@@ -484,9 +603,14 @@ export default function Home() {
                 <div className="brand-sub">Autonomous Developer Workforce</div>
               </div>
             </div>
-            <button className="chip" type="button" onClick={toggleTheme}>
-              {theme === "dark" ? "Light" : "Dark"}
-            </button>
+            <div className="row">
+              <button className="chip" type="button" onClick={() => setShowSettings(true)}>
+                Settings
+              </button>
+              <button className="chip" type="button" onClick={toggleTheme}>
+                {theme === "dark" ? "Light" : "Dark"}
+              </button>
+            </div>
           </div>
 
           <div className="auth-pills">
@@ -587,13 +711,14 @@ export default function Home() {
 
           {apiHealthy === false && (
             <div className="error-box">
-              Backend API is unreachable at <span className="mono">{API}</span>. From the project folder run{" "}
+              Backend API is unreachable at <span className="mono">{apiBase}</span>. From the project folder run{" "}
               <span className="mono">python start.py</span>, or set{" "}
               <span className="mono">NEXT_PUBLIC_API_URL</span>.
             </div>
           )}
           {msg && <div className="error-box">{msg}</div>}
         </div>
+        {renderSettingsModal()}
       </div>
     );
   }
@@ -622,6 +747,9 @@ export default function Home() {
             </span>
           )}
           <span className="muted">{me?.email ?? email}</span>
+          <button className="chip" type="button" onClick={() => setShowSettings(true)}>
+            Settings
+          </button>
           <button className="chip" type="button" onClick={toggleTheme}>
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
@@ -747,7 +875,7 @@ export default function Home() {
             </div>
             {apiHealthy === false && (
             <div className="error-box">
-              Backend API is unreachable at <span className="mono">{API}</span>. From the project folder run{" "}
+              Backend API is unreachable at <span className="mono">{apiBase}</span>. From the project folder run{" "}
               <span className="mono">python start.py</span>, or set{" "}
               <span className="mono">NEXT_PUBLIC_API_URL</span>.
             </div>
@@ -1068,6 +1196,7 @@ export default function Home() {
           </section>
         </aside>
       </div>
+      {renderSettingsModal()}
     </div>
   );
 }
