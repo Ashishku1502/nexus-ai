@@ -660,6 +660,9 @@ export default function Home() {
                 </select>
               </div>
             </div>
+            <p className="card-sub">
+              Choose a workspace, describe the bug (10+ characters), and select which AI agents to run. Press <span className="mono">Ctrl+Enter</span> to start.
+            </p>
 
             {showRepoConfig && (
               <div className="summary-box" style={{ marginTop: 0, marginBottom: 14 }}>
@@ -752,6 +755,17 @@ export default function Home() {
           {msg && <div className="error-box">{msg}</div>}
           </section>
 
+          {!task?.result && !task?.error && (
+            <section className="card">
+              <div className="card-header">
+                <h2 className="card-title">Patch Proposal &amp; Verification</h2>
+              </div>
+              <p className="card-sub" style={{ marginBottom: 0 }}>
+                After the agents finish (or when you select a task from <b>Recent Tasks</b>), the root cause, code diff, sandbox test status, security findings, and Approve/Reject controls appear here.
+              </p>
+            </section>
+          )}
+
           {task?.result && (
             <section className="card">
               <div className="card-header">
@@ -766,6 +780,9 @@ export default function Home() {
                   </span>
                 </div>
               </div>
+              <p className="card-sub">
+                Review the root cause, unified diff, and checks below. Nothing is committed or pushed until you click <b>Approve &amp; Patch</b>.
+              </p>
 
               <div className="meta-grid">
                 <div className="meta-box">
@@ -877,6 +894,9 @@ export default function Home() {
                 {Object.values(agentStates).filter((a) => a.status === "completed").length}/{AGENTS.length} done
               </span>
             </div>
+            <p className="card-sub">
+              Six-step workflow from file discovery to code review. Click any completed step to inspect its output.
+            </p>
             <div className="pipeline-list">
               {AGENTS.map((name, idx) => {
                 const st = agentStates[name]?.status ?? "pending";
@@ -931,6 +951,9 @@ export default function Home() {
                 )}
               </div>
             </div>
+            <p className="card-sub">
+              Real-time updates streamed from the backend while agents run. Export as JSON or clear anytime.
+            </p>
             {events.length === 0 ? (
               <div className="muted">Run a task to watch real-time SSE agent events.</div>
             ) : (
@@ -967,6 +990,9 @@ export default function Home() {
                 </button>
               </div>
             </div>
+            <p className="card-sub">
+              Past tasks saved for your organization. Search, filter by status, or click any task to reopen it.
+            </p>
             {history.length > 0 && (
               <input
                 aria-label="Search recent tasks"
@@ -1021,6 +1047,9 @@ export default function Home() {
                 Refresh
               </button>
             </div>
+            <p className="card-sub">
+              Recorded history of account, project, task, and approval actions in your organization.
+            </p>
             {auditLogs.length === 0 ? (
               <div className="muted">No audit events recorded yet.</div>
             ) : (
