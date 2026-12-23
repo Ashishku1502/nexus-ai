@@ -565,7 +565,17 @@ export default function Home() {
               </div>
             )}
 
-            <textarea rows={3} value={desc} onChange={(e) => setDesc(e.target.value)} />
+            <textarea
+              rows={3}
+              value={desc}
+              onChange={(e) => setDesc(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !busy && desc.trim()) {
+                  e.preventDefault();
+                  start();
+                }
+              }}
+            />
 
             <div className="agent-toggles" aria-label="Enabled agents">
               {AGENTS.map((name) => {
