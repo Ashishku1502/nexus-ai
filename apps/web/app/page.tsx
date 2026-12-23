@@ -670,12 +670,6 @@ export default function Home() {
             </div>
           </div>
           <div className="row">
-            {apiHealthy !== null && (
-              <span className={`badge ${apiHealthy ? "badge-completed" : "badge-failed"}`}>
-                <span className="dot" />
-                {apiHealthy ? "API online" : "API offline"}
-              </span>
-            )}
             <button className="chip" type="button" onClick={() => setShowAbout(true)}>
               About
             </button>
