@@ -873,6 +873,31 @@ export default function Home() {
         </div>
       </header>
 
+      <section className="stats-strip" aria-label="Workspace overview">
+        <div className="stat-card">
+          <div className="stat-label">Total Tasks</div>
+          <div className="stat-value">{history.length}</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Awaiting Approval</div>
+          <div className="stat-value amber">
+            {history.filter((t) => t.status === "awaiting_approval").length}
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Approved</div>
+          <div className="stat-value accent">
+            {history.filter((t) => t.status === "approved").length}
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Pipeline Agents</div>
+          <div className="stat-value sky">
+            {enabledAgents.length}/{AGENTS.length}
+          </div>
+        </div>
+      </section>
+
       <div className="grid">
         <div>
           <section className="card">
