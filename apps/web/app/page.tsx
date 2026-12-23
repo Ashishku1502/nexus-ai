@@ -132,14 +132,19 @@ export default function Home() {
   };
 
   const call = async (path: string, init: RequestInit = {}, tk = token) => {
-    const r = await fetch(API + path, {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        ...(tk ? { Authorization: `Bearer ${tk}` } : {}),
-        ...(init.headers as Record<string, string> | undefined),
-      },
-    });
+    let r: Response;
+    try {
+      r = await fetch(API + path, {
+        ...init,
+        headers: {
+          "Content-Type": "application/json",
+          ...(tk ? { Authorization: `Bearer ${tk}` } : {}),
+          ...(init.headers as Record<string, string> | undefined),
+        },
+      });
+    } catch {
+      throw new Error(`Cannot reach API (${API}). Make sure the backend server is running.`);
+    }
     if (!r.ok) {
       if (r.status === 401 && tk) {
         es.current?.close();
@@ -254,12 +259,12 @@ export default function Home() {
       setMsg("");
       setAuthBusy(true);
       const t = await call(`/auth/${mode}`, { method: "POST", body: JSON.stringify({ email: cleanEmail, password }) }, null);
+      await ensureProject(workspaceName, t.access_token);
       window.sessionStorage.setItem("nexus_token", t.access_token);
       window.sessionStorage.setItem("nexus_email", cleanEmail);
       setToken(t.access_token);
       setEmail(cleanEmail);
-      await ensureProject(workspaceName, t.access_token);
-      await Promise.all([loadHistory(t.access_token), loadAuditLogs(t.access_token), loadMe(t.access_token)]);
+      await Promise.allSettled([loadHistory(t.access_token), loadAuditLogs(t.access_token), loadMe(t.access_token)]);
     } catch (e: any) {
       setMsg(String(e.message));
     } finally {
@@ -498,6 +503,12 @@ export default function Home() {
             </button>
           </div>
 
+          {apiHealthy === false && (
+            <div className="error-box">
+              Backend API is unreachable at <span className="mono">{API}</span>. Start the API server or configure{" "}
+              <span className="mono">NEXT_PUBLIC_API_URL</span>.
+            </div>
+          )}
           {msg && <div className="error-box">{msg}</div>}
         </div>
       </div>
@@ -648,7 +659,13 @@ export default function Home() {
                 {busy ? "Running pipeline..." : "Run agents (propose only)"}
               </button>
             </div>
-            {msg && <div className="error-box">{msg}</div>}
+            {apiHealthy === false && (
+            <div className="error-box">
+              Backend API is unreachable at <span className="mono">{API}</span>. Start the API server or configure{" "}
+              <span className="mono">NEXT_PUBLIC_API_URL</span>.
+            </div>
+          )}
+          {msg && <div className="error-box">{msg}</div>}
           </section>
 
           {task?.result && (
