@@ -1,7 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+const DEFAULT_API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+const normalizeApiUrl = (raw: string) => {
+  const cleaned = raw.trim().replace(/\/+$/, "");
+  if (!cleaned) return DEFAULT_API;
+  return cleaned.endsWith("/api/v1") ? cleaned : `${cleaned}/api/v1`;
+};
 const AGENTS = ["repository", "investigator", "coding", "test", "security", "reviewer"] as const;
 const WORKSPACES = [
   { id: "demo-app", label: "demo-app (auth prefix bug)", prompt: "Investigate the login bug in auth, fix it and run tests" },
@@ -94,6 +99,8 @@ export default function Home() {
   const [showRepoConfig, setShowRepoConfig] = useState(false);
   const [savingProject, setSavingProject] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [apiUrl, setApiUrl] = useState(DEFAULT_API);
+  const [apiInput, setApiInput] = useState(DEFAULT_API);
   const [apiHealthy, setApiHealthy] = useState<boolean | null>(null);
   const [desc, setDesc] = useState(WORKSPACES[0].prompt);
   const [events, setEvents] = useState<Ev[]>([]);
@@ -113,6 +120,7 @@ export default function Home() {
   const [comments, setComments] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
   const es = useRef<EventSource | null>(null);
+  const apiRef = useRef(DEFAULT_API);
 
   const formatDetail = (detail: unknown, fallback: string) => {
     if (typeof detail === "string") return detail;
@@ -132,9 +140,10 @@ export default function Home() {
   };
 
   const call = async (path: string, init: RequestInit = {}, tk = token) => {
+    const base = apiRef.current;
     let r: Response;
     try {
-      r = await fetch(API + path, {
+      r = await fetch(base + path, {
         ...init,
         headers: {
           "Content-Type": "application/json",
@@ -143,7 +152,7 @@ export default function Home() {
         },
       });
     } catch {
-      throw new Error(`Cannot reach API (${API}). Make sure the backend server is running.`);
+      throw new Error(`Cannot reach API (${base}). Make sure the backend server is running.`);
     }
     if (!r.ok) {
       if (r.status === 401 && tk) {
@@ -159,27 +168,33 @@ export default function Home() {
     return r.json();
   };
 
+  const checkHealth = (targetApi = apiRef.current) => {
+    const healthUrl = `${targetApi.replace(/\/api\/v1$/, "")}/health`;
+    fetch(healthUrl)
+      .then((r) => setApiHealthy(r.ok))
+      .catch(() => setApiHealthy(false));
+  };
+
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("nexus_theme") === "light" ? "light" : "dark";
     setTheme(savedTheme);
     document.documentElement.dataset.theme = savedTheme;
+    const savedApi = window.localStorage.getItem("nexus_api_url");
+    const activeApi = savedApi ? normalizeApiUrl(savedApi) : DEFAULT_API;
+    apiRef.current = activeApi;
+    setApiUrl(activeApi);
+    setApiInput(activeApi);
     const savedToken = window.sessionStorage.getItem("nexus_token");
     const savedEmail = window.sessionStorage.getItem("nexus_email") ?? "";
     if (savedToken) {
       setToken(savedToken);
       setEmail(savedEmail);
       ensureProject(workspaceName, savedToken)
-        .then(() => Promise.all([loadHistory(savedToken), loadAuditLogs(savedToken), loadMe(savedToken)]))
+        .then(() => Promise.allSettled([loadHistory(savedToken), loadAuditLogs(savedToken), loadMe(savedToken)]))
         .catch(() => {});
     }
-    const healthUrl = `${API.replace(/\/api\/v1$/, "")}/health`;
-    const checkHealth = () => {
-      fetch(healthUrl)
-        .then((r) => setApiHealthy(r.ok))
-        .catch(() => setApiHealthy(false));
-    };
-    checkHealth();
-    const timer = window.setInterval(checkHealth, 30000);
+    checkHealth(activeApi);
+    const timer = window.setInterval(() => checkHealth(), 30000);
     return () => {
       window.clearInterval(timer);
       es.current?.close();
@@ -381,7 +396,7 @@ export default function Home() {
       });
       const st = await call(`/tasks/${r.task_id}/stream-token`, { method: "POST" });
       es.current?.close();
-      const src = new EventSource(`${API}/tasks/${r.task_id}/events?token=${encodeURIComponent(st.stream_token)}`);
+      const src = new EventSource(`${apiRef.current}/tasks/${r.task_id}/events?token=${encodeURIComponent(st.stream_token)}`);
       es.current = src;
       ["task.plan", "agent.started", "agent.completed", "agent.failed", "agent.skipped", "task.finalized", "task.status"].forEach((n) =>
         src.addEventListener(n, (e) => {
@@ -505,8 +520,34 @@ export default function Home() {
 
           {apiHealthy === false && (
             <div className="error-box">
-              Backend API is unreachable at <span className="mono">{API}</span>. Start the API server or configure{" "}
-              <span className="mono">NEXT_PUBLIC_API_URL</span>.
+              <div>
+                Backend API is unreachable at <span className="mono">{apiUrl}</span>. Start the local API or enter your
+                deployed backend URL:
+              </div>
+              <div className="row" style={{ marginTop: 8 }}>
+                <input
+                  aria-label="Backend API URL"
+                  placeholder="https://nexus-ai-api.onrender.com/api/v1"
+                  style={{ flex: 1, padding: "6px 10px", fontSize: 12.5 }}
+                  value={apiInput}
+                  onChange={(e) => setApiInput(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    const next = normalizeApiUrl(apiInput);
+                    window.localStorage.setItem("nexus_api_url", next);
+                    apiRef.current = next;
+                    setApiUrl(next);
+                    setApiInput(next);
+                    setMsg("");
+                    checkHealth(next);
+                  }}
+                >
+                  Connect
+                </button>
+              </div>
             </div>
           )}
           {msg && <div className="error-box">{msg}</div>}
@@ -661,8 +702,34 @@ export default function Home() {
             </div>
             {apiHealthy === false && (
             <div className="error-box">
-              Backend API is unreachable at <span className="mono">{API}</span>. Start the API server or configure{" "}
-              <span className="mono">NEXT_PUBLIC_API_URL</span>.
+              <div>
+                Backend API is unreachable at <span className="mono">{apiUrl}</span>. Start the local API or enter your
+                deployed backend URL:
+              </div>
+              <div className="row" style={{ marginTop: 8 }}>
+                <input
+                  aria-label="Backend API URL"
+                  placeholder="https://nexus-ai-api.onrender.com/api/v1"
+                  style={{ flex: 1, padding: "6px 10px", fontSize: 12.5 }}
+                  value={apiInput}
+                  onChange={(e) => setApiInput(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    const next = normalizeApiUrl(apiInput);
+                    window.localStorage.setItem("nexus_api_url", next);
+                    apiRef.current = next;
+                    setApiUrl(next);
+                    setApiInput(next);
+                    setMsg("");
+                    checkHealth(next);
+                  }}
+                >
+                  Connect
+                </button>
+              </div>
             </div>
           )}
           {msg && <div className="error-box">{msg}</div>}
