@@ -80,6 +80,8 @@ export default function Home() {
   const [desc, setDesc] = useState(WORKSPACES[0].prompt);
   const [events, setEvents] = useState<Ev[]>([]);
   const [agentStates, setAgentStates] = useState<Record<string, AgentState>>({});
+  const [agentRuns, setAgentRuns] = useState<Record<string, any>>({});
+  const [expandedAgent, setExpandedAgent] = useState<string | null>(null);
   const [task, setTask] = useState<any>(null);
   const [approvals, setApprovals] = useState<any[]>([]);
   const [history, setHistory] = useState<any[]>([]);
@@ -248,10 +250,26 @@ export default function Home() {
     setHistory(Array.isArray(items) ? items : []);
   };
 
+  const applyAgentRuns = (runs: any[]) => {
+    const nextStates: Record<string, AgentState> = {};
+    const nextRuns: Record<string, any> = {};
+    for (const r of runs) {
+      const durationMs =
+        r.started_at && r.finished_at
+          ? Math.max(0, new Date(r.finished_at).getTime() - new Date(r.started_at).getTime())
+          : undefined;
+      nextStates[r.agent_name] = { status: r.status, durationMs };
+      nextRuns[r.agent_name] = r;
+    }
+    setAgentStates(nextStates);
+    setAgentRuns(nextRuns);
+  };
+
   const refresh = async (id: string) => {
-    const d = await call(`/tasks/${id}`);
+    const [d, runs] = await Promise.all([call(`/tasks/${id}`), call(`/tasks/${id}/agents`).catch(() => [])]);
     setTask(d.task);
     setApprovals(d.approvals);
+    if (Array.isArray(runs) && runs.length > 0) applyAgentRuns(runs);
     loadHistory().catch(() => {});
   };
 
@@ -261,20 +279,11 @@ export default function Home() {
       es.current?.close();
       setBusy(false);
       setEvents([]);
+      setExpandedAgent(null);
       const [d, runs] = await Promise.all([call(`/tasks/${id}`), call(`/tasks/${id}/agents`)]);
       setTask(d.task);
       setApprovals(d.approvals);
-      const nextStates: Record<string, AgentState> = {};
-      if (Array.isArray(runs)) {
-        for (const r of runs) {
-          const durationMs =
-            r.started_at && r.finished_at
-              ? Math.max(0, new Date(r.finished_at).getTime() - new Date(r.started_at).getTime())
-              : undefined;
-          nextStates[r.agent_name] = { status: r.status, durationMs };
-        }
-      }
-      setAgentStates(nextStates);
+      if (Array.isArray(runs)) applyAgentRuns(runs);
     } catch (e: any) {
       setMsg(String(e.message));
     }
@@ -300,6 +309,8 @@ export default function Home() {
       setBusy(true);
       setEvents([]);
       setAgentStates({});
+      setAgentRuns({});
+      setExpandedAgent(null);
       setTask(null);
       setApprovals([]);
       const pid = projectId ?? (await ensureProject(workspaceName));
@@ -362,6 +373,8 @@ export default function Home() {
     setProjectId(null);
     setEvents([]);
     setAgentStates({});
+    setAgentRuns({});
+    setExpandedAgent(null);
     setTask(null);
     setApprovals([]);
     setHistory([]);
@@ -657,19 +670,31 @@ export default function Home() {
               {AGENTS.map((name, idx) => {
                 const st = agentStates[name]?.status ?? "pending";
                 const ms = agentStates[name]?.durationMs;
+                const run = agentRuns[name];
+                const isOpen = expandedAgent === name;
+                const detail = run?.error ?? run?.output;
                 return (
-                  <div className="step-row" key={name}>
-                    <div className="step-left">
-                      <span className="step-num">{idx + 1}</span>
-                      <span className="step-name">{name}</span>
+                  <div key={name}>
+                    <div
+                      className={`step-row${detail ? " clickable" : ""}`}
+                      onClick={() => detail && setExpandedAgent(isOpen ? null : name)}
+                      title={detail ? "Click to inspect agent output" : undefined}
+                    >
+                      <div className="step-left">
+                        <span className="step-num">{idx + 1}</span>
+                        <span className="step-name">{name}</span>
+                      </div>
+                      <div className="row">
+                        {typeof ms === "number" && <span className="step-ms">{ms}ms</span>}
+                        <span className={`badge badge-${st}`}>
+                          <span className="dot" />
+                          {st}
+                        </span>
+                      </div>
                     </div>
-                    <div className="row">
-                      {typeof ms === "number" && <span className="step-ms">{ms}ms</span>}
-                      <span className={`badge badge-${st}`}>
-                        <span className="dot" />
-                        {st}
-                      </span>
-                    </div>
+                    {isOpen && detail && (
+                      <pre className="agent-detail">{JSON.stringify(detail, null, 2)}</pre>
+                    )}
                   </div>
                 );
               })}
