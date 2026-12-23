@@ -67,3 +67,14 @@ def test_auth_me_returns_user_and_org_roles(client):
     assert data["email"] == "me-check@example.com"
     assert len(data["organizations"]) == 1
     assert data["organizations"][0]["role"] == "owner"
+
+
+def test_register_and_login_handle_whitespace_and_long_email(client):
+    long_email = f"{'a' * 145}@example.com"
+    r = client.post(f"{API}/auth/register", json={"email": long_email, "password": "password123"})
+    assert r.status_code == 201
+    assert client.post(f"{API}/auth/register", json={"email": long_email, "password": "password123"}).status_code == 409
+
+    login_ws = client.post(f"{API}/auth/login", json={"email": f"  {long_email.upper()}  ", "password": "password123"})
+    assert login_ws.status_code == 200
+    assert "access_token" in login_ws.json()
