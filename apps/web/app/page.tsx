@@ -502,16 +502,6 @@ export default function Home() {
               <li>Works offline in demo mode — no AI key needed to try it.</li>
             </ul>
           </div>
-          <div className="summary-box">
-            <div className="meta-label">Built With</div>
-            <div className="row" style={{ marginTop: 4 }}>
-              <span className="pill">Next.js 16 + React 19</span>
-              <span className="pill">FastAPI + Python</span>
-              <span className="pill">LangGraph</span>
-              <span className="pill">SQLite / PostgreSQL</span>
-              <span className="pill">Mock / Gemini / Ollama</span>
-            </div>
-          </div>
           <div className="row" style={{ marginTop: 14 }}>
             <a className="pr-link" href="https://github.com/Ashishku1502/nexus-ai" target="_blank" rel="noopener noreferrer">
               GitHub Repository →
