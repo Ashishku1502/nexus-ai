@@ -834,9 +834,6 @@ export default function Home() {
 
         <footer className="landing-footer">
           <span>NEXUS AI — Propose-only multi-agent developer workforce</span>
-          <a href="https://github.com/Ashishku1502/nexus-ai" target="_blank" rel="noopener noreferrer">
-            GitHub →
-          </a>
         </footer>
         {renderAboutModal()}
       </div>
