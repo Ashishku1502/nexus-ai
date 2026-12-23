@@ -415,6 +415,16 @@ export default function Home() {
     setMsg("");
   };
 
+  const exportEvents = () => {
+    const blob = new Blob([JSON.stringify(events, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `nexus-events-${task?.id ?? "stream"}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (!token) {
     return (
       <div className="auth-wrap">
@@ -749,9 +759,21 @@ export default function Home() {
           <section className="card">
             <div className="card-header">
               <h2 className="card-title">Live Event Stream</h2>
-              <span className="muted mono" style={{ fontSize: 11.5 }}>
-                {events.length} events
-              </span>
+              <div className="row">
+                <span className="muted mono" style={{ fontSize: 11.5 }}>
+                  {events.length} events
+                </span>
+                {events.length > 0 && (
+                  <>
+                    <button className="chip" type="button" onClick={exportEvents}>
+                      Export JSON
+                    </button>
+                    <button className="chip" type="button" disabled={busy} onClick={() => setEvents([])}>
+                      Clear
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
             {events.length === 0 ? (
               <div className="muted">Run a task to watch real-time SSE agent events.</div>
