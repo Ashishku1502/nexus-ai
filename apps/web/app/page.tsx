@@ -31,6 +31,16 @@ function DiffViewer({ diff, files }: { diff: string; files?: string[] }) {
     setTimeout(() => setCopied(false), 1500);
   };
 
+  const downloadDiff = () => {
+    const blob = new Blob([diff], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "nexus-patch.diff";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="diff-wrap" role="region" aria-label="Unified diff">
       <div className="diff-toolbar">
@@ -43,9 +53,14 @@ function DiffViewer({ diff, files }: { diff: string; files?: string[] }) {
             <span className="stat-del">-{dels}</span>
           </div>
         </div>
-        <button className="chip" type="button" onClick={copyDiff}>
-          {copied ? "Copied" : "Copy diff"}
-        </button>
+        <div className="row">
+          <button className="chip" type="button" onClick={downloadDiff}>
+            Download .diff
+          </button>
+          <button className="chip" type="button" onClick={copyDiff}>
+            {copied ? "Copied" : "Copy diff"}
+          </button>
+        </div>
       </div>
       <div className="diff-scroll">
         {lines.map((line, idx) => {
