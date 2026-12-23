@@ -3,8 +3,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ..db import get_db
+from ..deps import get_current_user
 from ..models import AuditLog, Organization, OrganizationMember, User
-from ..schemas import LoginIn, RegisterIn, TokenOut
+from ..schemas import LoginIn, MeOut, OrgRoleOut, RegisterIn, TokenOut
 from ..security import create_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -31,3 +32,18 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
     if not user or not verify_password(body.password, user.password_hash):
         raise HTTPException(401, "Invalid credentials")
     return TokenOut(access_token=create_token(user.id))
+
+
+@router.get("/me", response_model=MeOut)
+def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = db.execute(
+        select(Organization.id, Organization.name, OrganizationMember.role)
+        .join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
+        .where(OrganizationMember.user_id == user.id)
+    ).all()
+    return MeOut(
+        id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        organizations=[OrgRoleOut(organization_id=oid, name=name, role=role) for oid, name, role in rows],
+    )

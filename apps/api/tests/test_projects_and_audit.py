@@ -57,3 +57,13 @@ def test_audit_logs_lists_org_events_and_isolates_tenants(client):
     assert logs_b.status_code == 200
     actions_b = [row["action"] for row in logs_b.json()]
     assert actions_b == ["user.registered"]
+
+
+def test_auth_me_returns_user_and_org_roles(client):
+    h = signup(client, "me-check@example.com")
+    r = client.get(f"{API}/auth/me", headers=h)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["email"] == "me-check@example.com"
+    assert len(data["organizations"]) == 1
+    assert data["organizations"][0]["role"] == "owner"

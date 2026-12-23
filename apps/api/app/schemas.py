@@ -21,6 +21,19 @@ class TokenOut(BaseModel):
     token_type: str = "bearer"
 
 
+class OrgRoleOut(BaseModel):
+    organization_id: str
+    name: str
+    role: str
+
+
+class MeOut(BaseModel):
+    id: str
+    email: str
+    full_name: str | None
+    organizations: list[OrgRoleOut]
+
+
 class ProjectIn(BaseModel):
     name: str = Field(min_length=1, max_length=150)
     workspace_name: str = Field(min_length=1, max_length=200)

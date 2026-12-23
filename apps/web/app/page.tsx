@@ -84,6 +84,7 @@ function DiffViewer({ diff, files }: { diff: string; files?: string[] }) {
 export default function Home() {
   const [token, setToken] = useState<string | null>(null);
   const [email, setEmail] = useState("");
+  const [me, setMe] = useState<any>(null);
   const [password, setPassword] = useState("");
   const [workspaceName, setWorkspaceName] = useState("demo-app");
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -162,7 +163,7 @@ export default function Home() {
       setToken(savedToken);
       setEmail(savedEmail);
       ensureProject(workspaceName, savedToken)
-        .then(() => Promise.all([loadHistory(savedToken), loadAuditLogs(savedToken)]))
+        .then(() => Promise.all([loadHistory(savedToken), loadAuditLogs(savedToken), loadMe(savedToken)]))
         .catch(() => {});
     }
     return () => es.current?.close();
@@ -246,7 +247,7 @@ export default function Home() {
       setToken(t.access_token);
       setEmail(cleanEmail);
       await ensureProject(workspaceName, t.access_token);
-      await Promise.all([loadHistory(t.access_token), loadAuditLogs(t.access_token)]);
+      await Promise.all([loadHistory(t.access_token), loadAuditLogs(t.access_token), loadMe(t.access_token)]);
     } catch (e: any) {
       setMsg(String(e.message));
     } finally {
@@ -275,6 +276,11 @@ export default function Home() {
   const loadAuditLogs = async (tk = token) => {
     const items = await call("/audit-logs", {}, tk);
     setAuditLogs(Array.isArray(items) ? items : []);
+  };
+
+  const loadMe = async (tk = token) => {
+    const profile = await call("/auth/me", {}, tk);
+    setMe(profile);
   };
 
   const applyAgentRuns = (runs: any[]) => {
@@ -415,6 +421,7 @@ export default function Home() {
     window.sessionStorage.removeItem("nexus_token");
     window.sessionStorage.removeItem("nexus_email");
     setToken(null);
+    setMe(null);
     setProjectId(null);
     setEvents([]);
     setAgentStates({});
@@ -497,7 +504,12 @@ export default function Home() {
         </div>
         <div className="row">
           <span className="badge badge-awaiting_approval mono">{workspaceName}</span>
-          <span className="muted">{email}</span>
+          {me?.organizations?.[0] && (
+            <span className="badge badge-pending" title={me.organizations[0].name}>
+              {me.organizations[0].role}
+            </span>
+          )}
+          <span className="muted">{me?.email ?? email}</span>
           <button className="chip" type="button" onClick={toggleTheme}>
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
