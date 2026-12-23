@@ -88,6 +88,7 @@ export default function Home() {
   const [me, setMe] = useState<any>(null);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [authModeBusy, setAuthModeBusy] = useState<"login" | "register" | null>(null);
   const [workspaceName, setWorkspaceName] = useState("demo-app");
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -475,12 +476,17 @@ export default function Home() {
     return (
       <div className="auth-wrap">
         <div className="auth-card">
-          <div className="brand">
-            <div className="brand-mark">N</div>
-            <div>
-              <div className="brand-title">NEXUS AI</div>
-              <div className="brand-sub">Autonomous Developer Workforce</div>
+          <div className="row between" style={{ alignItems: "flex-start" }}>
+            <div className="brand">
+              <div className="brand-mark">N</div>
+              <div>
+                <div className="brand-title">NEXUS AI</div>
+                <div className="brand-sub">Autonomous Developer Workforce</div>
+              </div>
             </div>
+            <button className="chip" type="button" onClick={toggleTheme}>
+              {theme === "dark" ? "Light" : "Dark"}
+            </button>
           </div>
 
           <div className="auth-pills">
@@ -489,15 +495,46 @@ export default function Home() {
             <span className="pill">Human Approval Gate</span>
           </div>
 
-          <div className="field">
-            <label className="label">Full Name (optional for Register)</label>
-            <input
-              placeholder="Ada Lovelace"
-              autoComplete="name"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-            />
+          <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={authMode === "login"}
+              className={`auth-tab${authMode === "login" ? " active" : ""}`}
+              disabled={authBusy}
+              onClick={() => {
+                setAuthMode("login");
+                setMsg("");
+              }}
+            >
+              Log in
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={authMode === "register"}
+              className={`auth-tab${authMode === "register" ? " active" : ""}`}
+              disabled={authBusy}
+              onClick={() => {
+                setAuthMode("register");
+                setMsg("");
+              }}
+            >
+              Register
+            </button>
           </div>
+
+          {authMode === "register" && (
+            <div className="field">
+              <label className="label">Full Name (optional)</label>
+              <input
+                placeholder="Ada Lovelace"
+                autoComplete="name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+              />
+            </div>
+          )}
 
           <div className="field">
             <label className="label">Email</label>
@@ -507,11 +544,14 @@ export default function Home() {
               placeholder="dev@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && auth(authMode)}
             />
           </div>
           <div className="field">
             <div className="row between">
-              <label className="label">Password (8+ characters)</label>
+              <label className="label">
+                {authMode === "register" ? "Password (8+ characters)" : "Password"}
+              </label>
               <button
                 type="button"
                 className="chip"
@@ -524,21 +564,26 @@ export default function Home() {
             <input
               placeholder="••••••••"
               type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
+              autoComplete={authMode === "register" ? "new-password" : "current-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && auth("login")}
+              onKeyDown={(e) => e.key === "Enter" && auth(authMode)}
             />
           </div>
 
-          <div className="row" style={{ marginTop: 16 }}>
-            <button style={{ flex: 1 }} disabled={authBusy} onClick={() => auth("login")}>
-              {authModeBusy === "login" ? "Signing in..." : "Log in"}
-            </button>
-            <button className="secondary" style={{ flex: 1 }} disabled={authBusy} onClick={() => auth("register")}>
-              {authModeBusy === "register" ? "Registering..." : "Register"}
-            </button>
-          </div>
+          <button
+            style={{ width: "100%", marginTop: 8 }}
+            disabled={authBusy}
+            onClick={() => auth(authMode)}
+          >
+            {authMode === "login"
+              ? authModeBusy === "login"
+                ? "Signing in..."
+                : "Log in"
+              : authModeBusy === "register"
+                ? "Creating account..."
+                : "Create account"}
+          </button>
 
           {apiHealthy === false && (
             <div className="error-box">
