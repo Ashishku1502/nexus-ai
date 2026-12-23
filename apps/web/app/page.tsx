@@ -657,9 +657,6 @@ export default function Home() {
                 <button className="chip" type="button" onClick={() => setShowAbout(true)}>
                   About
                 </button>
-                <button className="chip" type="button" onClick={() => setShowSettings(true)}>
-                  Settings
-                </button>
                 <button className="chip" type="button" onClick={toggleTheme}>
                   {theme === "dark" ? "Light" : "Dark"}
                 </button>
@@ -810,7 +807,6 @@ export default function Home() {
           </div>
         </div>
         {renderAboutModal()}
-        {renderSettingsModal()}
       </div>
     );
   }
