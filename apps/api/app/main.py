@@ -34,7 +34,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="NEXUS AI", version="0.1.0", lifespan=lifespan)
 _origins = [o.strip().rstrip("/") for o in get_settings().cors_origins.split(",") if o.strip()]
-app.add_middleware(CORSMiddleware, allow_origins=_origins,
+# Local development (SQLite): the web app may be opened as localhost or 127.0.0.1, on any port.
+_local = (r"http://(localhost|127\.0\.0\.1)(:\d+)?"
+          if get_settings().database_url.startswith("sqlite") else None)
+app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_origin_regex=_local,
                    allow_methods=["*"], allow_headers=["*"])
 for r in (auth.router, projects.router, tasks.router, approvals.router):
     app.include_router(r, prefix="/api/v1")

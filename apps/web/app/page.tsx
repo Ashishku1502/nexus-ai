@@ -182,7 +182,7 @@ export default function Home() {
         .catch(() => setApiHealthy(false));
     };
     checkHealth();
-    const timer = window.setInterval(checkHealth, 30000);
+    const timer = window.setInterval(checkHealth, 5000);
     return () => {
       window.clearInterval(timer);
       es.current?.close();
@@ -542,7 +542,8 @@ export default function Home() {
 
           {apiHealthy === false && (
             <div className="error-box">
-              Backend API is unreachable at <span className="mono">{API}</span>. Start the API server or configure{" "}
+              Backend API is unreachable at <span className="mono">{API}</span>. From the project folder run{" "}
+              <span className="mono">python start.py</span>, or set{" "}
               <span className="mono">NEXT_PUBLIC_API_URL</span>.
             </div>
           )}
@@ -698,7 +699,8 @@ export default function Home() {
             </div>
             {apiHealthy === false && (
             <div className="error-box">
-              Backend API is unreachable at <span className="mono">{API}</span>. Start the API server or configure{" "}
+              Backend API is unreachable at <span className="mono">{API}</span>. From the project folder run{" "}
+              <span className="mono">python start.py</span>, or set{" "}
               <span className="mono">NEXT_PUBLIC_API_URL</span>.
             </div>
           )}

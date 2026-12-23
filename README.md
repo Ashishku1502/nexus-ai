@@ -24,6 +24,8 @@
 
 ## Try it in 5 minutes (no AI key needed)
 
+Quickest way, from the project folder: `python start.py`. It installs everything, then starts the API and the web app. The manual steps are below.
+
 You need Python, Node.js and Git. Start the API:
 
 ```bash
