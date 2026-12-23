@@ -41,6 +41,7 @@
 body {
   margin: 0;
   min-height: 100vh;
+  overflow-x: hidden;
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
   color: var(--text);
   background-color: var(--bg);
@@ -207,7 +208,7 @@ button.chip:hover:not(:disabled) { color: var(--text); border-color: var(--borde
 .diff-stats { display: flex; gap: 8px; font-family: var(--font-mono), monospace; font-weight: 600; }
 .stat-add { color: #6ee7b7; }
 .stat-del { color: #fda4af; }
-.diff-scroll { overflow-x: auto; font-family: var(--font-mono), monospace; font-size: 12.5px; line-height: 1.65; padding: 6px 0; }
+.diff-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; font-family: var(--font-mono), monospace; font-size: 12.5px; line-height: 1.65; padding: 6px 0; }
 .diff-line { display: flex; white-space: pre; padding: 0 12px; min-width: max-content; }
 .diff-num { color: #4b5563; width: 34px; user-select: none; flex-shrink: 0; }
 .diff-add { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; }
@@ -308,4 +309,7 @@ button.chip.active {
   .approval-bar button { flex: 1; }
   .step-row { padding: 8px 10px; gap: 8px; flex-wrap: wrap; }
   .event-log, .history-list { max-height: 240px; }
+  .modal-card { padding: 16px; border-radius: 14px; max-height: 92vh; }
+  input, textarea, select { font-size: 16px; }
+  button, .chip { min-height: 36px; }
 }
