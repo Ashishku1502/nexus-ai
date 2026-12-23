@@ -101,6 +101,7 @@ export default function Home() {
   const [apiBase, setApiBase] = useState(DEFAULT_API);
   const [apiBaseInput, setApiBaseInput] = useState(DEFAULT_API);
   const [showSettings, setShowSettings] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
   const [apiHealthy, setApiHealthy] = useState<boolean | null>(null);
   const [desc, setDesc] = useState(WORKSPACES[0].prompt);
   const [events, setEvents] = useState<Ev[]>([]);
@@ -468,6 +469,53 @@ export default function Home() {
     setMsg("");
   };
 
+  const renderAboutModal = () =>
+    showAbout ? (
+      <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="About NEXUS AI" onClick={() => setShowAbout(false)}>
+        <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div className="card-header">
+            <h2 className="card-title">About NEXUS AI</h2>
+            <button className="chip" type="button" onClick={() => setShowAbout(false)}>
+              Close
+            </button>
+          </div>
+          <p className="muted" style={{ marginTop: 0 }}>
+            NEXUS AI is a propose-only multi-agent engineering workspace. Describe a bug, watch 6 specialized agents investigate, write a minimal diff, run safety checks, and approve or reject before anything is committed or pushed to GitHub.
+          </p>
+          <div className="summary-box">
+            <div className="meta-label">6-Agent Workflow</div>
+            <div style={{ fontSize: 13 }}>
+              <b>1. Repository</b> → <b>2. Investigator</b> → <b>3. Coding</b> → <b>4. Test Runner</b> → <b>5. Security</b> → <b>6. Reviewer</b> → <b>Human Approval</b>
+            </div>
+          </div>
+          <div className="summary-box">
+            <div className="meta-label">Built With</div>
+            <div className="row" style={{ marginTop: 4 }}>
+              <span className="pill">Next.js 16 + React 19</span>
+              <span className="pill">FastAPI + Python</span>
+              <span className="pill">LangGraph</span>
+              <span className="pill">SQLite / PostgreSQL</span>
+              <span className="pill">Mock / Gemini / Ollama</span>
+            </div>
+          </div>
+          <div className="summary-box">
+            <div className="meta-label">Safety &amp; Security</div>
+            <div style={{ fontSize: 13 }}>
+              Tenant-isolated organizations, untrusted repository prompt wrapping, allowlisted sandbox test commands, and mandatory human approval before any patch or pull request.
+            </div>
+          </div>
+          <div className="row" style={{ marginTop: 14 }}>
+            <a className="pr-link" href="https://github.com/Ashishku1502/nexus-ai" target="_blank" rel="noopener noreferrer">
+              GitHub Repository →
+            </a>
+            <a className="pr-link" href={`${apiBase.replace(/\/api\/v1$/, "")}/docs`} target="_blank" rel="noopener noreferrer">
+              API Docs (Swagger) →
+            </a>
+          </div>
+        </div>
+      </div>
+    ) : null;
+
   const renderSettingsModal = () =>
     showSettings ? (
       <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Settings" onClick={() => setShowSettings(false)}>
@@ -604,6 +652,9 @@ export default function Home() {
               </div>
             </div>
             <div className="row">
+              <button className="chip" type="button" onClick={() => setShowAbout(true)}>
+                About
+              </button>
               <button className="chip" type="button" onClick={() => setShowSettings(true)}>
                 Settings
               </button>
@@ -718,6 +769,7 @@ export default function Home() {
           )}
           {msg && <div className="error-box">{msg}</div>}
         </div>
+        {renderAboutModal()}
         {renderSettingsModal()}
       </div>
     );
@@ -747,6 +799,9 @@ export default function Home() {
             </span>
           )}
           <span className="muted">{me?.email ?? email}</span>
+          <button className="chip" type="button" onClick={() => setShowAbout(true)}>
+            About
+          </button>
           <button className="chip" type="button" onClick={() => setShowSettings(true)}>
             Settings
           </button>
@@ -1196,6 +1251,7 @@ export default function Home() {
           </section>
         </aside>
       </div>
+      {renderAboutModal()}
       {renderSettingsModal()}
     </div>
   );
