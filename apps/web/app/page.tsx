@@ -94,6 +94,7 @@ export default function Home() {
   const [showRepoConfig, setShowRepoConfig] = useState(false);
   const [savingProject, setSavingProject] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [apiHealthy, setApiHealthy] = useState<boolean | null>(null);
   const [desc, setDesc] = useState(WORKSPACES[0].prompt);
   const [events, setEvents] = useState<Ev[]>([]);
   const [agentStates, setAgentStates] = useState<Record<string, AgentState>>({});
@@ -166,7 +167,18 @@ export default function Home() {
         .then(() => Promise.all([loadHistory(savedToken), loadAuditLogs(savedToken), loadMe(savedToken)]))
         .catch(() => {});
     }
-    return () => es.current?.close();
+    const healthUrl = `${API.replace(/\/api\/v1$/, "")}/health`;
+    const checkHealth = () => {
+      fetch(healthUrl)
+        .then((r) => setApiHealthy(r.ok))
+        .catch(() => setApiHealthy(false));
+    };
+    checkHealth();
+    const timer = window.setInterval(checkHealth, 30000);
+    return () => {
+      window.clearInterval(timer);
+      es.current?.close();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -503,6 +515,12 @@ export default function Home() {
           </div>
         </div>
         <div className="row">
+          {apiHealthy !== null && (
+            <span className={`badge ${apiHealthy ? "badge-completed" : "badge-failed"}`}>
+              <span className="dot" />
+              {apiHealthy ? "API online" : "API offline"}
+            </span>
+          )}
           <span className="badge badge-awaiting_approval mono">{workspaceName}</span>
           {me?.organizations?.[0] && (
             <span className="badge badge-pending" title={me.organizations[0].name}>
