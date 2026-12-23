@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ALL_AGENTS = ["repository", "investigator", "coding", "test", "security", "reviewer"]
 
@@ -9,6 +9,11 @@ class RegisterIn(BaseModel):
     email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=255)
     password: str = Field(min_length=8, max_length=128)
     full_name: str | None = Field(default=None, max_length=150)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _strip_email(cls, v):
+        return v.strip() if isinstance(v, str) else v
 
 
 class LoginIn(BaseModel):
