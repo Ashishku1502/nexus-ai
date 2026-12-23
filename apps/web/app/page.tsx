@@ -102,6 +102,7 @@ export default function Home() {
   const [approvals, setApprovals] = useState<any[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [historyFilter, setHistoryFilter] = useState("all");
+  const [historyQuery, setHistoryQuery] = useState("");
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [enabledAgents, setEnabledAgents] = useState<string[]>([...AGENTS]);
   const [busy, setBusy] = useState(false);
@@ -835,8 +836,23 @@ export default function Home() {
                 </button>
               </div>
             </div>
+            {history.length > 0 && (
+              <input
+                aria-label="Search recent tasks"
+                placeholder="Search tasks..."
+                style={{ padding: "6px 10px", fontSize: 12.5, marginBottom: 10 }}
+                value={historyQuery}
+                disabled={busy}
+                onChange={(e) => setHistoryQuery(e.target.value)}
+              />
+            )}
             {(() => {
-              const filtered = historyFilter === "all" ? history : history.filter((item) => item.status === historyFilter);
+              const q = historyQuery.trim().toLowerCase();
+              const filtered = history.filter(
+                (item) =>
+                  (historyFilter === "all" || item.status === historyFilter) &&
+                  (!q || String(item.description ?? "").toLowerCase().includes(q))
+              );
               if (filtered.length === 0) {
                 return <div className="muted">{history.length === 0 ? "No past tasks yet." : "No matching tasks."}</div>;
               }
