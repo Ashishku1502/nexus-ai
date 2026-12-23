@@ -82,7 +82,8 @@ class CodingAgent(BaseAgent):
                 f"{render_files(state['repo_context'])}{extra}")
 
     def validate(self, result, state):
-        diff = result["diff"]
+        diff = result["diff"].replace("\r\n", "\n")
+        result["diff"] = diff
         if not diff.strip() or len(diff) > 64_000:
             raise ValueError("diff empty or too large")
         paths = _DIFF_PATH.findall(diff)

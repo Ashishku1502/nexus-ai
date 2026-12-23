@@ -184,7 +184,13 @@ def _run_git(cwd: Path, *args: str, input_text: str | None = None) -> None:
     )
 
 
-def create_branch_and_patch(approval, workspace_name: str, dest_dir: Path | None = None) -> Path:
+def _auth_args(token: str) -> list[str]:
+    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode("ascii")
+    return ["-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}"]
+
+
+def create_branch_and_patch(approval, workspace_name: str, dest_dir: Path | None = None,
+                            project=None) -> Path:
     """Apply an approved Approval's diff to a copy of the workspace on branch nexus/<task_id>."""
     if getattr(approval, "status", None) != "approved":
         raise ValueError("Approval must be approved before applying patch")
@@ -194,12 +200,26 @@ def create_branch_and_patch(approval, workspace_name: str, dest_dir: Path | None
 
     src = resolve_workspace(workspace_name)
     dst = Path(dest_dir) if dest_dir else Path(tempfile.mkdtemp(prefix=f"nexus-{approval.task_id}-"))
-    shutil.copytree(
-        src,
-        dst,
-        dirs_exist_ok=True,
-        ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".venv", "node_modules"),
-    )
+    token = (os.environ.get("GITHUB_TOKEN") or get_settings().github_token or "").strip()
+    repo = (getattr(project, "github_repository", None) or "").strip()
+    # A PR needs shared history with the base branch, so a workspace without .git is
+    # patched on top of a fresh clone instead of a new, unrelated repository.
+    if token and repo and not (src / ".git").exists():
+        url = f"https://github.com/{_normalize_github_repo(repo)}.git"
+        try:
+            _run_git(dst, *_auth_args(token), "clone", "--depth", "1",
+                     "--branch", project.default_branch or "main", url, ".")
+        except subprocess.CalledProcessError as exc:  # never surface argv: it holds the token
+            raise RuntimeError(f"git clone failed with exit code {exc.returncode}") from None
+    else:
+        shutil.copytree(
+            src,
+            dst,
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns(
+                "__pycache__", ".pytest_cache", ".venv", "node_modules", ".env*", "*.pem", "*.key", "id_rsa*"
+            ),
+        )
 
     if not (dst / ".git").exists():
         _run_git(dst, "init")
@@ -240,7 +260,7 @@ def _normalize_github_repo(repo: str) -> str:
 
 def push_branch_and_create_pr(repo_dir: Path, approval, project) -> str | None:
     """Push nexus/<task_id> to GitHub and open a PR; skip if token or repo is missing."""
-    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    token = (os.environ.get("GITHUB_TOKEN") or get_settings().github_token or "").strip()
     raw_repo = (getattr(project, "github_repository", None) or "").strip()
     if not token or not raw_repo:
         return None
@@ -248,12 +268,11 @@ def push_branch_and_create_pr(repo_dir: Path, approval, project) -> str | None:
     repo = _normalize_github_repo(raw_repo)
     branch = f"nexus/{approval.task_id}"
     remote_url = f"https://github.com/{repo}.git"
-    basic = base64.b64encode(f"x-access-token:{token}".encode("utf-8")).decode("ascii")
     try:
         _run_git(
             repo_dir,
-            "-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}",
-            "push", remote_url, f"HEAD:refs/heads/{branch}",
+            *_auth_args(token),
+            "push", "--force", remote_url, f"HEAD:refs/heads/{branch}",
         )
     except subprocess.CalledProcessError as exc:
         raise RuntimeError(f"git push to {repo} failed with exit code {exc.returncode}") from None

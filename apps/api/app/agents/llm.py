@@ -29,10 +29,10 @@ class GeminiLLM(LLM):
     """Google Gemini REST API adapter using httpx."""
 
     def complete(self, agent: str, system: str, user: str) -> str:
-        api_key = os.environ.get("GEMINI_API_KEY")
+        s = get_settings()
+        api_key = os.environ.get("GEMINI_API_KEY") or s.gemini_api_key
         if not api_key:
             raise ValueError("GEMINI_API_KEY environment variable is required for GeminiLLM")
-        s = get_settings()
         model = os.environ.get("LLM_MODEL") or "gemini-3.5-flash-lite"
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         payload = {
@@ -82,10 +82,72 @@ def _demo_diff() -> str:
     return "\n".join(lines) + "\n"
 
 
+def _pagination_diff() -> str:
+    lines = [
+        "--- a/pagination.py", "+++ b/pagination.py", "@@ -1,6 +1,6 @@",
+        " def paginate(items: list, page: int, page_size: int) -> list:",
+        "     if page < 1 or page_size < 1:",
+        '         raise ValueError("page and page_size must be positive")',
+        "-    start = page * page_size  # BUG: should be (page - 1) * page_size",
+        "+    start = (page - 1) * page_size",
+        "     end = start + page_size",
+        "     return items[start:end]",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _stats_diff() -> str:
+    lines = [
+        "--- a/stats.py", "+++ b/stats.py", "@@ -1,2 +1,4 @@",
+        " def average(numbers: list[float]) -> float:",
+        "-    return sum(numbers) / len(numbers)  # BUG: crashes with ZeroDivisionError on empty list",
+        "+    if not numbers:",
+        "+        return 0.0",
+        "+    return sum(numbers) / len(numbers)",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 class MockLLM(LLM):
-    """Deterministic canned answers for the bundled demo-app workspace (tests and offline demos)."""
+    """Deterministic canned answers for the bundled demo-app and UI eval workspaces."""
 
     def complete(self, agent: str, system: str, user: str) -> str:
+        if "pagination.py" in user and "auth.py" not in user:
+            data = {
+                "repository": {"architecture_summary": "Single-module Python app; pagination.py holds paginate().",
+                               "relevant_files": ["pagination.py", "test_pagination.py"],
+                               "risk_areas": ["page index calculation"], "missing_information": []},
+                "investigator": {"root_cause": "paginate() computes start = page * page_size instead of (page - 1) * page_size, skipping page 1.",
+                                 "evidence": [{"file": "pagination.py", "detail": "start = page * page_size"}],
+                                 "confidence": 0.95},
+                "coding": {"root_cause_addressed": "Off-by-one page offset in paginate().",
+                           "files_changed": ["pagination.py"], "diff": _pagination_diff(),
+                           "tests_required": ["page=1 returns first slice"],
+                           "potential_regressions": []},
+                "security": {"summary": "No security issues introduced.", "findings": []},
+                "reviewer": {"approval_recommendation": "approve", "blocking_issues": [],
+                             "suggestions": [], "evidence": ["Diff fixes 1-based page offset."], "confidence": 0.9},
+            }
+            return json.dumps(data[agent])
+
+        if "stats.py" in user and "auth.py" not in user:
+            data = {
+                "repository": {"architecture_summary": "Single-module Python app; stats.py holds average().",
+                               "relevant_files": ["stats.py", "test_stats.py"],
+                               "risk_areas": ["division by zero"], "missing_information": []},
+                "investigator": {"root_cause": "average() divides sum(numbers) by len(numbers) without checking for an empty list.",
+                                 "evidence": [{"file": "stats.py", "detail": "return sum(numbers) / len(numbers)"}],
+                                 "confidence": 0.95},
+                "coding": {"root_cause_addressed": "ZeroDivisionError on empty list in average().",
+                           "files_changed": ["stats.py"], "diff": _stats_diff(),
+                           "tests_required": ["average([]) returns 0.0"],
+                           "potential_regressions": []},
+                "security": {"summary": "No security issues introduced.", "findings": []},
+                "reviewer": {"approval_recommendation": "approve", "blocking_issues": [],
+                             "suggestions": [], "evidence": ["Diff guards empty list before dividing."], "confidence": 0.9},
+            }
+            return json.dumps(data[agent])
+
         data = {
             "repository": {"architecture_summary": "Single-module Python app; auth.py holds login logic.",
                            "relevant_files": ["auth.py", "test_auth.py"],

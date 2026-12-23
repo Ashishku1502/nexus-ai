@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 const AGENTS = ["repository", "investigator", "coding", "test", "security", "reviewer"] as const;
@@ -7,6 +7,11 @@ const WORKSPACES = [
   { id: "demo-app", label: "demo-app (auth prefix bug)", prompt: "Investigate the login bug in auth, fix it and run tests" },
   { id: "eval-off-by-one", label: "eval-off-by-one (pagination)", prompt: "Fix the off-by-one bug in paginate() so page 1 returns the first page" },
   { id: "eval-zero-div", label: "eval-zero-div (average)", prompt: "Fix average() in stats.py so passing an empty list returns 0.0" },
+  { id: "eval-mutable-default", label: "eval-mutable-default (mutable default)", prompt: "Fix add_tag() in tags.py so separate calls without an explicit tags list do not share state" },
+  { id: "eval-case-email", label: "eval-case-email (email normalization)", prompt: "Fix find_user() in users.py so email lookups are case-insensitive and ignore leading/trailing whitespace" },
+  { id: "eval-discount-clamp", label: "eval-discount-clamp (discount clamp)", prompt: "Fix apply_discount() in pricing.py so a discount larger than the subtotal clamps the total at 0.0 instead of going negative" },
+  { id: "eval-leap-year", label: "eval-leap-year (leap year)", prompt: "Fix is_leap_year() in calendar_utils.py to follow the Gregorian rule including century years divisible by 100 and 400" },
+  { id: "eval-rate-limit", label: "eval-rate-limit (rate limit)", prompt: "Fix is_allowed() in limiter.py so requests are rejected once current_count reaches max_requests" },
 ];
 
 type Ev = { event: string; data: Record<string, any> };
@@ -101,16 +106,30 @@ export default function Home() {
       headers: {
         "Content-Type": "application/json",
         ...(tk ? { Authorization: `Bearer ${tk}` } : {}),
+        ...(init.headers as Record<string, string> | undefined),
       },
     });
     if (!r.ok) {
+      if (r.status === 401 && tk) {
+        es.current?.close();
+        setToken(null);
+        setProjectId(null);
+      }
       const body = await r.json().catch(() => ({}));
       throw new Error(formatDetail(body?.detail, r.statusText));
     }
     return r.json();
   };
 
+  useEffect(() => () => es.current?.close(), []);
+
   const ensureProject = async (ws: string, tk = token) => {
+    const existing = await call("/projects", {}, tk);
+    const match = Array.isArray(existing) ? existing.find((p: any) => p.workspace_name === ws) : null;
+    if (match) {
+      setProjectId(match.id);
+      return match.id as string;
+    }
     const p = await call(
       "/projects",
       { method: "POST", body: JSON.stringify({ name: ws, workspace_name: ws, test_command: "pytest -q" }) },
@@ -168,6 +187,10 @@ export default function Home() {
   };
 
   const start = async () => {
+    if (desc.trim().length < 10) {
+      setMsg("Task description must be at least 10 characters.");
+      return;
+    }
     try {
       setMsg("");
       setBusy(true);

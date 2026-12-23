@@ -87,7 +87,8 @@ def task_events(task_id: str, token: str | None = None, creds=Depends(bearer), d
             with SessionLocal() as s:
                 evs = s.scalars(select(TaskEvent).where(TaskEvent.task_id == task_id, TaskEvent.id > last)
                                 .order_by(TaskEvent.id)).all()
-                status = s.get(Task, task_id).status
+                task_row = s.get(Task, task_id)
+                status = task_row.status if task_row else "failed"
             for e in evs:
                 last = e.id
                 yield f"id: {e.id}\nevent: {e.event}\ndata: {json.dumps(e.data)}\n\n"

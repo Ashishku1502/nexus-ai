@@ -59,7 +59,7 @@ class DockerSandbox:
                       "--user", "1000:1000", "--tmpfs", "/tmp",
                       "-v", f"{repo}:/work", "-v", f"{patch}:/patch:ro", "-w", "/work",
                       s.sandbox_image,
-                      "sh", "-c", 'git apply /patch/change.diff && exec "$@"', "sh", *command]
+                      "sh", "-c", 'git apply --recount --ignore-whitespace --whitespace=nowarn /patch/change.diff && exec "$@"', "sh", *command]
             try:
                 p = subprocess.run(docker, capture_output=True, text=True, timeout=s.sandbox_timeout_seconds)
             except subprocess.TimeoutExpired:

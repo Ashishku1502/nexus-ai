@@ -41,7 +41,9 @@ def run_task(task_id: str) -> None:
     s, rec = get_settings(), Recorder(task_id)
     with SessionLocal() as db:
         task = db.get(Task, task_id)
-        project = db.get(Project, task.project_id)
+        project = db.get(Project, task.project_id) if task else None
+        if not task or not project:
+            return
         enabled = [a for a in ORDER if a in task.enabled_agents]
         task.status, task.execution_plan = "running", enabled
         db.commit()

@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -55,7 +56,7 @@ def test_decision_reject_does_not_trigger_patch(client, monkeypatch):
     called = []
     monkeypatch.setattr(
         "app.routers.approvals.create_branch_and_patch",
-        lambda approval, ws: called.append((approval.id, ws)),
+        lambda approval, ws, project=None: called.append((approval.id, ws)),
     )
     h = signup(client, "reject-test@example.com")
     p = client.post(
@@ -80,7 +81,7 @@ def test_decision_approve_triggers_patch(client, monkeypatch):
     called = []
     monkeypatch.setattr(
         "app.routers.approvals.create_branch_and_patch",
-        lambda approval, ws: called.append((approval.task_id, approval.status, ws)),
+        lambda approval, ws, project=None: called.append((approval.task_id, approval.status, ws)),
     )
     h = signup(client, "approve-test@example.com")
     p = client.post(
@@ -154,6 +155,13 @@ def test_approval_pushes_branch_and_opens_pr_mocked(client, monkeypatch):
     orig_run_git = ws_mod._run_git
 
     def fake_run_git(cwd, *args, input_text=None):
+        if "clone" in args:  # no network: stand in for the remote base branch
+            shutil.copytree(resolve_workspace("demo-app"), cwd, dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+            orig_run_git(cwd, "init")
+            orig_run_git(cwd, "add", "-A")
+            orig_run_git(cwd, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-m", "base")
+            return None
         if "push" in args:
             pushed.append((cwd, args))
             return None

@@ -24,6 +24,10 @@ def _run_migrations() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    s = get_settings()
+    if not s.database_url.startswith("sqlite") and (
+            s.jwt_secret.startswith(("change-me", "replace-with")) or len(s.jwt_secret) < 32):
+        raise RuntimeError("Set JWT_SECRET to a random string of 32+ characters")
     _run_migrations()
     yield
 
