@@ -479,14 +479,28 @@ export default function Home() {
               Close
             </button>
           </div>
-          <p className="muted" style={{ marginTop: 0 }}>
-            NEXUS AI is a propose-only multi-agent engineering workspace. Describe a bug, watch 6 specialized agents investigate, write a minimal diff, run safety checks, and approve or reject before anything is committed or pushed to GitHub.
+          <p style={{ marginTop: 0, fontSize: 13.5, lineHeight: 1.55 }}>
+            Describe a bug in plain English. <b>NEXUS AI</b> assigns a team of AI helpers to find the cause, write a small fix, check it for safety, and wait for <b>your approval</b> before any code is changed.
           </p>
           <div className="summary-box">
-            <div className="meta-label">6-Agent Workflow</div>
-            <div style={{ fontSize: 13 }}>
-              <b>1. Repository</b> → <b>2. Investigator</b> → <b>3. Coding</b> → <b>4. Test Runner</b> → <b>5. Security</b> → <b>6. Reviewer</b> → <b>Human Approval</b>
-            </div>
+            <div className="meta-label">How It Works (Step by Step)</div>
+            <ol style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 13, lineHeight: 1.65 }}>
+              <li><b>Repository</b> — Finds the files related to your bug.</li>
+              <li><b>Investigator</b> — Explains the root cause with proof from the code.</li>
+              <li><b>Coding</b> — Writes a small, focused code change (a diff).</li>
+              <li><b>Test Runner</b> — Runs automated tests if the sandbox is enabled.</li>
+              <li><b>Security</b> — Checks the fix for common security risks.</li>
+              <li><b>Reviewer</b> — Gives a final review before you decide.</li>
+              <li><b>You Approve or Reject</b> — Nothing changes until you click <b>Approve &amp; Patch</b>.</li>
+            </ol>
+          </div>
+          <div className="summary-box">
+            <div className="meta-label">Why It Is Safe</div>
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 13, lineHeight: 1.65 }}>
+              <li>Never merges or pushes code automatically.</li>
+              <li>Every organization only sees its own projects, tasks, and logs.</li>
+              <li>Works offline in demo mode — no AI key needed to try it.</li>
+            </ul>
           </div>
           <div className="summary-box">
             <div className="meta-label">Built With</div>
@@ -496,12 +510,6 @@ export default function Home() {
               <span className="pill">LangGraph</span>
               <span className="pill">SQLite / PostgreSQL</span>
               <span className="pill">Mock / Gemini / Ollama</span>
-            </div>
-          </div>
-          <div className="summary-box">
-            <div className="meta-label">Safety &amp; Security</div>
-            <div style={{ fontSize: 13 }}>
-              Tenant-isolated organizations, untrusted repository prompt wrapping, allowlisted sandbox test commands, and mandatory human approval before any patch or pull request.
             </div>
           </div>
           <div className="row" style={{ marginTop: 14 }}>
