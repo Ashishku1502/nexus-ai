@@ -51,8 +51,11 @@ class DockerSandbox:
             repo, patch = Path(tmp) / "repo", Path(tmp) / "patch"
             shutil.copytree(workspace, repo, ignore=shutil.ignore_patterns(".git", "node_modules", ".env*"))
             patch.mkdir()
-            (patch / "change.diff").write_text(diff)
-            repo.chmod(0o777)
+            (patch / "change.diff").write_text(diff if diff.endswith("\n") else diff + "\n")
+            # The container runs as uid 1000: every directory and file must be writable, not just the root.
+            for path in [repo, *repo.rglob("*")]:
+                if not path.is_symlink():
+                    path.chmod(path.stat().st_mode | (0o777 if path.is_dir() else 0o666))
             docker = ["docker", "run", "--rm", "--name", name, "--network", "none",
                       "--memory", s.sandbox_memory, "--cpus", s.sandbox_cpus, "--pids-limit", "256",
                       "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
