@@ -189,6 +189,17 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowAbout(false);
+        setShowSettings(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
     const healthUrl = `${apiBase.replace(/\/api\/v1$/, "")}/health`;
     const checkHealth = () => {
       fetch(healthUrl)
@@ -217,12 +228,13 @@ export default function Home() {
         body: JSON.stringify({
           name: ws,
           workspace_name: ws,
-          github_repository: githubRepo.trim() || null,
-          default_branch: defaultBranch.trim() || "main",
-          test_command: testCommand.trim() || null,
+          github_repository: null,
+          default_branch: "main",
+          test_command: "pytest -q",
         }),
       },
-      tk
+      tk,
+      base
     );
     setProjectId(p.id);
     setGithubRepo(p.github_repository ?? "");
@@ -424,7 +436,7 @@ export default function Home() {
       src.onerror = () => {
         src.close();
         setBusy(false);
-        refresh(r.task_id).catch(() => {});
+        refresh(r.task_id).catch((e) => setMsg(`Stream disconnected: ${String(e.message)}`));
       };
     } catch (e: any) {
       setBusy(false);
@@ -625,8 +637,14 @@ export default function Home() {
     setExpandedAgent(null);
     setTask(null);
     setApprovals([]);
+    setComments({});
     setHistory([]);
+    setHistoryFilter("all");
+    setHistoryQuery("");
     setAuditLogs([]);
+    setShowSettings(false);
+    setShowAbout(false);
+    setShowRepoConfig(false);
     setMsg("");
   };
 
