@@ -643,132 +643,171 @@ export default function Home() {
   if (!token) {
     return (
       <div className="auth-wrap">
-        <div className="auth-card">
-          <div className="row between" style={{ alignItems: "flex-start" }}>
-            <div className="brand">
-              <div className="brand-mark">N</div>
-              <div>
-                <div className="brand-title">NEXUS AI</div>
-                <div className="brand-sub">Autonomous Developer Workforce</div>
+        <div className="landing">
+          <div className="landing-hero">
+            <div className="row between">
+              <div className="brand">
+                <div className="brand-mark">N</div>
+                <div>
+                  <div className="brand-title">NEXUS AI</div>
+                  <div className="brand-sub">Autonomous Developer Workforce</div>
+                </div>
+              </div>
+              <div className="row">
+                <button className="chip" type="button" onClick={() => setShowAbout(true)}>
+                  About
+                </button>
+                <button className="chip" type="button" onClick={() => setShowSettings(true)}>
+                  Settings
+                </button>
+                <button className="chip" type="button" onClick={toggleTheme}>
+                  {theme === "dark" ? "Light" : "Dark"}
+                </button>
               </div>
             </div>
-            <div className="row">
-              <button className="chip" type="button" onClick={() => setShowAbout(true)}>
-                About
-              </button>
-              <button className="chip" type="button" onClick={() => setShowSettings(true)}>
-                Settings
-              </button>
-              <button className="chip" type="button" onClick={toggleTheme}>
-                {theme === "dark" ? "Light" : "Dark"}
-              </button>
+
+            <h1 className="hero-title">
+              Fix software bugs with <span className="hero-accent">AI agents</span> — you stay in control.
+            </h1>
+            <p className="hero-sub">
+              Describe a bug in plain English. Six specialized agents locate the files, find the root cause, write a minimal diff, run safety checks, and wait for your approval before anything changes.
+            </p>
+
+            <div className="feature-grid">
+              <div className="feature-card">
+                <div className="feature-title">6-Agent Pipeline</div>
+                <div className="feature-desc">Repository, Investigator, Coding, Test Runner, Security, and Reviewer working step by step.</div>
+              </div>
+              <div className="feature-card">
+                <div className="feature-title">Live Streaming &amp; Diffs</div>
+                <div className="feature-desc">Watch real-time events, inspect colored unified diffs, and download patches anytime.</div>
+              </div>
+              <div className="feature-card">
+                <div className="feature-title">Human Approval Gate</div>
+                <div className="feature-desc">Nothing is ever merged automatically. Approve with a note or reject in one click.</div>
+              </div>
+            </div>
+
+            <div className="auth-pills" style={{ margin: 0 }}>
+              <span className="pill">8 Ready Demo Workspaces</span>
+              <span className="pill">Offline Mock Mode</span>
+              <span className="pill">GitHub PR Ready</span>
+              {apiHealthy !== null && (
+                <span className={`badge ${apiHealthy ? "badge-completed" : "badge-failed"}`}>
+                  <span className="dot" />
+                  {apiHealthy ? "API online" : "API offline"}
+                </span>
+              )}
             </div>
           </div>
 
-          <div className="auth-pills">
-            <span className="pill">LangGraph 6-Agent</span>
-            <span className="pill">BM25 AST Context</span>
-            <span className="pill">Human Approval Gate</span>
-          </div>
-
-          <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={authMode === "login"}
-              className={`auth-tab${authMode === "login" ? " active" : ""}`}
-              disabled={authBusy}
-              onClick={() => {
-                setAuthMode("login");
-                setMsg("");
-              }}
-            >
-              Log in
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={authMode === "register"}
-              className={`auth-tab${authMode === "register" ? " active" : ""}`}
-              disabled={authBusy}
-              onClick={() => {
-                setAuthMode("register");
-                setMsg("");
-              }}
-            >
-              Register
-            </button>
-          </div>
-
-          {authMode === "register" && (
-            <div className="field">
-              <label className="label">Full Name (optional)</label>
-              <input
-                placeholder="Ada Lovelace"
-                autoComplete="name"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-              />
+          <div className="auth-card">
+            <div className="card-header" style={{ marginBottom: 14 }}>
+              <h2 className="card-title">{authMode === "login" ? "Welcome back" : "Create your account"}</h2>
+              <span className="muted" style={{ fontSize: 12 }}>
+                {authMode === "login" ? "Sign in to continue" : "Free workspace"}
+              </span>
             </div>
-          )}
 
-          <div className="field">
-            <label className="label">Email</label>
-            <input
-              type="email"
-              autoComplete="email"
-              placeholder="dev@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && auth(authMode)}
-            />
-          </div>
-          <div className="field">
-            <div className="row between">
-              <label className="label">
-                {authMode === "register" ? "Password (8+ characters)" : "Password"}
-              </label>
+            <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
               <button
                 type="button"
-                className="chip"
-                style={{ padding: "2px 8px", fontSize: 11 }}
-                onClick={() => setShowPassword((v) => !v)}
+                role="tab"
+                aria-selected={authMode === "login"}
+                className={`auth-tab${authMode === "login" ? " active" : ""}`}
+                disabled={authBusy}
+                onClick={() => {
+                  setAuthMode("login");
+                  setMsg("");
+                }}
               >
-                {showPassword ? "Hide" : "Show"}
+                Log in
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={authMode === "register"}
+                className={`auth-tab${authMode === "register" ? " active" : ""}`}
+                disabled={authBusy}
+                onClick={() => {
+                  setAuthMode("register");
+                  setMsg("");
+                }}
+              >
+                Register
               </button>
             </div>
-            <input
-              placeholder="••••••••"
-              type={showPassword ? "text" : "password"}
-              autoComplete={authMode === "register" ? "new-password" : "current-password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && auth(authMode)}
-            />
-          </div>
 
-          <button
-            style={{ width: "100%", marginTop: 8 }}
-            disabled={authBusy}
-            onClick={() => auth(authMode)}
-          >
-            {authMode === "login"
-              ? authModeBusy === "login"
-                ? "Signing in..."
-                : "Log in"
-              : authModeBusy === "register"
-                ? "Creating account..."
-                : "Create account"}
-          </button>
+            {authMode === "register" && (
+              <div className="field">
+                <label className="label">Full Name (optional)</label>
+                <input
+                  placeholder="Ada Lovelace"
+                  autoComplete="name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                />
+              </div>
+            )}
 
-          {apiHealthy === false && (
-            <div className="error-box">
-              Backend API is unreachable at <span className="mono">{apiBase}</span>. From the project folder run{" "}
-              <span className="mono">python start.py</span>, or set{" "}
-              <span className="mono">NEXT_PUBLIC_API_URL</span>.
+            <div className="field">
+              <label className="label">Email</label>
+              <input
+                type="email"
+                autoComplete="email"
+                placeholder="dev@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && auth(authMode)}
+              />
             </div>
-          )}
-          {msg && <div className="error-box">{msg}</div>}
+            <div className="field">
+              <div className="row between">
+                <label className="label">
+                  {authMode === "register" ? "Password (8+ characters)" : "Password"}
+                </label>
+                <button
+                  type="button"
+                  className="chip"
+                  style={{ padding: "2px 8px", fontSize: 11 }}
+                  onClick={() => setShowPassword((v) => !v)}
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+              <input
+                placeholder="••••••••"
+                type={showPassword ? "text" : "password"}
+                autoComplete={authMode === "register" ? "new-password" : "current-password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && auth(authMode)}
+              />
+            </div>
+
+            <button
+              style={{ width: "100%", marginTop: 8 }}
+              disabled={authBusy}
+              onClick={() => auth(authMode)}
+            >
+              {authMode === "login"
+                ? authModeBusy === "login"
+                  ? "Signing in..."
+                  : "Log in"
+                : authModeBusy === "register"
+                  ? "Creating account..."
+                  : "Create account"}
+            </button>
+
+            {apiHealthy === false && (
+              <div className="error-box">
+                Backend API is unreachable at <span className="mono">{apiBase}</span>. From the project folder run{" "}
+                <span className="mono">python start.py</span>, or set{" "}
+                <span className="mono">NEXT_PUBLIC_API_URL</span>.
+              </div>
+            )}
+            {msg && <div className="error-box">{msg}</div>}
+          </div>
         </div>
         {renderAboutModal()}
         {renderSettingsModal()}

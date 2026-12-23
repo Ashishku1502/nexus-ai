@@ -76,8 +76,29 @@ code, pre, .mono { font-family: var(--font-mono), ui-monospace, SFMono-Regular, 
 .brand-title { font-size: 15px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .brand-sub { font-size: 12px; color: var(--muted); }
 
-/* Auth Screen */
+/* Auth Screen & Landing Hero */
 .auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.landing {
+  width: 100%; max-width: 1080px;
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, 420px);
+  gap: 36px; align-items: center;
+}
+.hero-title {
+  margin: 22px 0 12px; font-size: clamp(28px, 3.6vw, 44px); font-weight: 800;
+  line-height: 1.14; letter-spacing: -0.025em; color: var(--text);
+}
+.hero-accent {
+  background: linear-gradient(135deg, #10b981, #38bdf8);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.hero-sub { margin: 0 0 22px; font-size: 15.5px; line-height: 1.6; color: var(--muted); max-width: 520px; }
+.feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+.feature-card {
+  padding: 14px; border-radius: 14px;
+  background: var(--surface-glass); border: 1px solid var(--border);
+}
+.feature-title { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+.feature-desc { font-size: 12px; line-height: 1.45; color: var(--muted); }
 .auth-card {
   width: 100%; max-width: 440px; padding: 30px;
   background: var(--surface-glass); backdrop-filter: blur(16px);
@@ -288,6 +309,8 @@ button.chip.active {
 
 /* Mobile & Tablet Responsive */
 @media (max-width: 960px) {
+  .landing { grid-template-columns: 1fr; gap: 24px; max-width: 520px; }
+  .feature-grid { grid-template-columns: 1fr; }
   .topbar { align-items: flex-start; }
   .card-header { flex-wrap: wrap; }
 }
