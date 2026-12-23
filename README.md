@@ -1,12 +1,105 @@
 # NEXUS AI
 
-**Multi-agent AI developer workforce that investigates bugs, writes minimal patches, runs verification checks, and waits for human approval before opening a GitHub PR.**
+**You describe a bug. A team of AI agents finds the cause, proposes a fix and waits for your approval before anything goes to GitHub.**
 
-> **Demo Video:** *Add your 2–3 min unlisted YouTube walkthrough here (task submission → live SSE events → colored diff → approve → GitHub PR).*
+## What it does, step by step
 
----
+1. You pick a project and describe the bug, for example "Investigate the login bug in auth".
+2. **Repository agent** finds the relevant files.
+3. **Investigator agent** works out the root cause and points to the evidence.
+4. **Coding agent** writes a small fix (a "diff": the lines to remove and add).
+5. **Test runner** runs the tests on a copy of the code, if the Docker sandbox is on. This step is not AI.
+6. **Security agent** and **Reviewer agent** check the fix.
+7. **You** approve or reject. Nothing is ever merged automatically.
 
-## Real Evaluation Benchmark (`evals/run_evals.py`)
+## Built with
+
+| Part | Technology |
+|---|---|
+| Web app | Next.js, React, TypeScript |
+| API | Python, FastAPI |
+| Agent workflow | LangGraph |
+| Database | SQLite (local) or PostgreSQL |
+| AI model | Mock (offline), Google Gemini or Ollama |
+
+## Try it in 5 minutes (no AI key needed)
+
+You need Python, Node.js and Git. Start the API:
+
+```bash
+git clone https://github.com/Ashishku1502/nexus-ai
+cd nexus-ai/apps/api
+python -m venv .venv
+source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+cp ../../.env.example .env       # points the API at the demo projects
+uvicorn app.main:app --port 8000
+```
+
+In a second terminal, from the `nexus-ai` folder, start the web app:
+
+```bash
+cd apps/web
+npm install
+npm run dev
+```
+
+Open http://localhost:3000, create an account, choose `demo-app` and run the task.
+
+**What to expect:** mock mode gives fixed, pre-written answers for the bundled demo/eval workspaces. Tests show as "not run" and the recommendation is "request changes", because the sandbox is off.
+
+## Use a real AI model
+
+Set these in the terminal that runs the API, then restart it:
+
+```bash
+export LLM_PROVIDER=gemini
+export GEMINI_API_KEY=your-key
+```
+
+For Ollama, set `LLM_PROVIDER=ollama` and `LLM_MODEL=qwen2.5-coder:7b`.
+In PowerShell, write `$env:LLM_PROVIDER="gemini"` instead of `export`.
+
+## Turn on test running
+
+With Docker installed, run this from the `nexus-ai` folder:
+
+```bash
+docker build -f infrastructure/docker/sandbox.Dockerfile -t nexus-sandbox:latest infrastructure/docker
+```
+
+Then set `SANDBOX_MODE=docker` in `apps/api/.env` and restart the API.
+
+## Open real GitHub pull requests
+
+1. Set `GITHUB_TOKEN` (in `apps/api/.env` or the API terminal) to a token that can write code and pull requests on your test repository.
+2. Click **Repo / PR Settings** in the web app (or call `POST`/`PATCH /api/v1/projects`) to set `github_repository` (`owner/repo`) and `default_branch` (e.g. `main`).
+3. The workspace files must match the root of that repository.
+
+## Run everything with Docker
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` and replace `JWT_SECRET` with a random string of 32 or more characters (`openssl rand -hex 32` makes one). The API will not start with the placeholder. Then:
+
+```bash
+docker compose up --build
+```
+
+Test running is not available inside Docker Compose. To deploy online, see [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## Run the automated tests
+
+```bash
+cd apps/api
+pytest -q
+```
+
+## Test results with a real AI model
+
+> Recorded by the author. Mock mode cannot reproduce these, and the code has changed since, so re-run before quoting them.
 
 Measured honestly on **8 real Python bug workspaces** using `LLM_PROVIDER=gemini` (`gemini-3.5-flash-lite`) with `evals/run_evals.py` (applies each generated diff to an isolated temp copy and executes `pytest -q`):
 
@@ -52,87 +145,19 @@ flowchart LR
 
 ---
 
-## Design Decisions
+## Current limitations
 
-- **Why propose-only (never auto-merge)?** Autonomous LLM patches can introduce subtle regressions or security issues. Keeping a mandatory human approval gate ensures every change is reviewed as a standard Pull Request on branch `nexus/<task_id>`.
-- **Why isolated workspace copies + Docker sandbox?** Patch application runs on a temporary copy (`tempfile.mkdtemp`) so the source workspace stays untouched (even with Docker `:ro` mounts). Test execution in `SANDBOX_MODE=docker` disables networking (`--network none`), drops capabilities, enforces CPU/memory/PID limits, and only allows allowlisted commands.
-- **Why require real test evidence before `approve`?** When tests cannot run (`status: not_run`), the orchestrator deterministically downgrades `effective_recommendation` from `approve` to `request_changes` so agents can never hallucinate a passing build.
-- **Why AST/line chunking + pure-Python BM25?** Keeps context selection lightweight (zero embedding-model/GPU dependencies), respects secret-file exclusions (`.env`, `*.pem`, `*.key`, `*secret*`, `*credentials*`), and ranks targeted function names above noisy files.
-- **Why short-lived SSE stream tokens?** `EventSource` cannot send `Authorization` headers, so `POST /api/v1/tasks/{task_id}/stream-token` mints a 60-second, task-scoped token (`scope: "sse"`). Full login JWTs are rejected in `?token=` query params (`401`).
+- Tasks run inside the API process. A larger deployment would need a separate task queue.
+- Free AI model plans can hit rate limits.
+- The example bugs are small, single-purpose Python projects.
 
----
+## Security
 
-## Limitations
-
-- **External LLM rate limits & latency:** As shown in the eval table above, bursty multi-agent calls can hit Gemini API `429` rate limits or transient `503`s even with exponential backoff retries.
-- **In-process background tasks:** FastAPI `BackgroundTasks` executes task runs in the API process; production deployments should move workers to Celery/SQS.
-- **Database migrations:** Schema migrations are managed by **Alembic** (`apps/api/alembic/`, auto-applied on startup via `alembic upgrade head`); Postgres Row-Level Security is not yet enabled (tenant isolation is enforced in the API dependency layer).
-- **Docker sandbox hardware footprint:** Running `SANDBOX_MODE=docker` locally is heavier on low-RAM laptops (4 GB); prefer running sandboxed test suites on GitHub Actions or a cloud VM.
-- **Single-file eval benchmarks:** The 8 eval workspaces are small, self-contained Python bugs designed for fast, reproducible measurement rather than large multi-repo refactors.
-
----
-
-## Quickstart
-
-### 1. Backend API (`apps/api`)
-
-**Windows PowerShell:**
-```powershell
-cd apps\api
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-pytest -q                                  # 22 tests, 0 warnings (mock LLM & mocked GitHub)
-uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-**Linux / macOS:**
-```bash
-cd apps/api
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-pytest -q
-uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-### 2. Frontend UI (`apps/web`)
-Built with **Next.js 16 + React 19** (`0` npm audit vulnerabilities): live agent pipeline status badges with durations, colored unified diff viewer, approval gate controls, and clickable GitHub PR links.
-```bash
-cd apps/web
-npm install
-npm run dev                                # http://localhost:3000
-```
-
-### 3. Full Stack with Docker
-```bash
-cp .env.example .env
-docker compose up --build
-```
-*(The default `nexus` Postgres password in `docker-compose.yml` is for local dev only.)*
-
-### 4. Deploy to Cloud (Render + Vercel)
-- **API (`apps/api`)**: One-click Blueprint via [render.yaml](render.yaml) (Docker + managed Postgres + auto `alembic upgrade head`).
-- **Web (`apps/web`)**: Import repo in Vercel with Root Directory `apps/web` and `NEXT_PUBLIC_API_URL` pointing to your Render API.
-- Full step-by-step instructions: [docs/DEPLOY.md](docs/DEPLOY.md).
-
----
-
-## LLM Providers (`apps/api/app/agents/llm.py`)
-
-| Provider | Environment Variables | Notes |
-|---|---|---|
-| **Mock** (default) | `LLM_PROVIDER=mock` | Deterministic offline responses for `demo-app` and `pytest` |
-| **Gemini** | `LLM_PROVIDER=gemini`<br>`GEMINI_API_KEY=...`<br>`LLM_MODEL=gemini-3.5-flash-lite` (optional) | Uses `httpx` against Gemini REST API with exponential backoff retries on `429`/`5xx`/timeouts |
-| **Ollama** | `LLM_PROVIDER=ollama`<br>`LLM_MODEL=qwen2.5-coder:7b` | Local open-source models via `OLLAMA_BASE_URL` |
-
----
-
-## Security Notes
-- **Tenant Isolation:** Cross-tenant resource access returns `404`.
-- **Prompt-Injection Hygiene:** Untrusted repository content is wrapped in `<untrusted>` tags before reaching agents.
-- **No Leaked Tokens:** `GITHUB_TOKEN` is passed via `http.extraheader` (never embedded in git URLs or logged).
-- **Production Checklist:** Set a strong 32+ byte `JWT_SECRET` and replace the local-dev Postgres password (`nexus`) before deploying.
+- Each organization can see only its own data.
+- Repository text is marked as untrusted before agents read it, which lowers the risk of prompt injection but does not remove it.
+- Tests run without network access and with memory, CPU and process limits.
+- Use a strong `JWT_SECRET` and change the default database password before deploying.
 
 ## License
+
 [MIT](LICENSE)
