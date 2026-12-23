@@ -114,6 +114,7 @@ export default function Home() {
   const [historyFilter, setHistoryFilter] = useState("all");
   const [historyQuery, setHistoryQuery] = useState("");
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [sidebarTab, setSidebarTab] = useState<"all" | "pipeline" | "events" | "tasks" | "audit">("all");
   const [enabledAgents, setEnabledAgents] = useState<string[]>([...AGENTS]);
   const [busy, setBusy] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -642,6 +643,7 @@ export default function Home() {
     setHistoryFilter("all");
     setHistoryQuery("");
     setAuditLogs([]);
+    setSidebarTab("all");
     setShowSettings(false);
     setShowAbout(false);
     setShowRepoConfig(false);
@@ -1153,7 +1155,31 @@ export default function Home() {
           )}
         </div>
 
-        <aside>
+        <aside className="dashboard-sidebar">
+          <div className="sidebar-tabs" role="tablist" aria-label="Sidebar panels">
+            {(
+              [
+                ["all", "All"],
+                ["pipeline", "Pipeline"],
+                ["events", `Events (${events.length})`],
+                ["tasks", `Tasks (${history.length})`],
+                ["audit", `Audit (${auditLogs.length})`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={sidebarTab === key}
+                className={`sidebar-tab${sidebarTab === key ? " active" : ""}`}
+                onClick={() => setSidebarTab(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {(sidebarTab === "all" || sidebarTab === "pipeline") && (
           <section className="card">
             <div className="card-header">
               <h2 className="card-title">Agent Pipeline</h2>
@@ -1198,7 +1224,9 @@ export default function Home() {
               })}
             </div>
           </section>
+          )}
 
+          {(sidebarTab === "all" || sidebarTab === "events") && (
           <section className="card">
             <div className="card-header">
               <h2 className="card-title">Live Event Stream</h2>
@@ -1234,7 +1262,9 @@ export default function Home() {
               </div>
             )}
           </section>
+          )}
 
+          {(sidebarTab === "all" || sidebarTab === "tasks") && (
           <section className="card">
             <div className="card-header">
               <h2 className="card-title">Recent Tasks</h2>
@@ -1306,7 +1336,9 @@ export default function Home() {
               );
             })()}
           </section>
+          )}
 
+          {(sidebarTab === "all" || sidebarTab === "audit") && (
           <section className="card">
             <div className="card-header">
               <h2 className="card-title">Audit Log</h2>
@@ -1333,6 +1365,7 @@ export default function Home() {
               </div>
             )}
           </section>
+          )}
         </aside>
       </div>
       {renderAboutModal()}
