@@ -82,71 +82,189 @@ def _demo_diff() -> str:
     return "\n".join(lines) + "\n"
 
 
-def _pagination_diff() -> str:
-    lines = [
-        "--- a/pagination.py", "+++ b/pagination.py", "@@ -1,6 +1,6 @@",
-        " def paginate(items: list, page: int, page_size: int) -> list:",
-        "     if page < 1 or page_size < 1:",
-        '         raise ValueError("page and page_size must be positive")',
-        "-    start = page * page_size  # BUG: should be (page - 1) * page_size",
-        "+    start = (page - 1) * page_size",
-        "     end = start + page_size",
-        "     return items[start:end]",
-    ]
-    return "\n".join(lines) + "\n"
+def _unified_diff(filename: str, header: str, body: list[str]) -> str:
+    return "\n".join([f"--- a/{filename}", f"+++ b/{filename}", header, *body]) + "\n"
 
 
-def _stats_diff() -> str:
-    lines = [
-        "--- a/stats.py", "+++ b/stats.py", "@@ -1,2 +1,4 @@",
-        " def average(numbers: list[float]) -> float:",
-        "-    return sum(numbers) / len(numbers)  # BUG: crashes with ZeroDivisionError on empty list",
-        "+    if not numbers:",
-        "+        return 0.0",
-        "+    return sum(numbers) / len(numbers)",
-    ]
-    return "\n".join(lines) + "\n"
+_MOCK_WORKSPACES = [
+    {
+        "file": "pagination.py",
+        "test_file": "test_pagination.py",
+        "summary": "Single-module Python app; pagination.py holds paginate().",
+        "risk": "page index calculation",
+        "root_cause": "paginate() computes start = page * page_size instead of (page - 1) * page_size, skipping page 1.",
+        "detail": "start = page * page_size",
+        "addressed": "Off-by-one page offset in paginate().",
+        "diff": _unified_diff(
+            "pagination.py",
+            "@@ -1,6 +1,6 @@",
+            [
+                " def paginate(items: list, page: int, page_size: int) -> list:",
+                "     if page < 1 or page_size < 1:",
+                '         raise ValueError("page and page_size must be positive")',
+                "-    start = page * page_size  # BUG: should be (page - 1) * page_size",
+                "+    start = (page - 1) * page_size",
+                "     end = start + page_size",
+                "     return items[start:end]",
+            ],
+        ),
+        "tests": ["page=1 returns first slice"],
+        "review": "Diff fixes 1-based page offset.",
+    },
+    {
+        "file": "stats.py",
+        "test_file": "test_stats.py",
+        "summary": "Single-module Python app; stats.py holds average().",
+        "risk": "division by zero",
+        "root_cause": "average() divides sum(numbers) by len(numbers) without checking for an empty list.",
+        "detail": "return sum(numbers) / len(numbers)",
+        "addressed": "ZeroDivisionError on empty list in average().",
+        "diff": _unified_diff(
+            "stats.py",
+            "@@ -1,2 +1,4 @@",
+            [
+                " def average(numbers: list[float]) -> float:",
+                "-    return sum(numbers) / len(numbers)  # BUG: crashes with ZeroDivisionError on empty list",
+                "+    if not numbers:",
+                "+        return 0.0",
+                "+    return sum(numbers) / len(numbers)",
+            ],
+        ),
+        "tests": ["average([]) returns 0.0"],
+        "review": "Diff guards empty list before dividing.",
+    },
+    {
+        "file": "tags.py",
+        "test_file": "test_tags.py",
+        "summary": "Single-module Python app; tags.py holds add_tag().",
+        "risk": "mutable default argument",
+        "root_cause": "add_tag() uses tags: list[str] = [] as a mutable default argument, sharing state across calls.",
+        "detail": "def add_tag(tag: str, tags: list[str] = []) -> list[str]:",
+        "addressed": "Mutable default argument in add_tag().",
+        "diff": _unified_diff(
+            "tags.py",
+            "@@ -1,3 +1,5 @@",
+            [
+                "-def add_tag(tag: str, tags: list[str] = []) -> list[str]:  # BUG: mutable default argument",
+                "+def add_tag(tag: str, tags: list[str] | None = None) -> list[str]:",
+                "+    if tags is None:",
+                "+        tags = []",
+                "     tags.append(tag)",
+                "     return tags",
+            ],
+        ),
+        "tests": ["separate add_tag() calls do not share state"],
+        "review": "Diff replaces mutable default list with None.",
+    },
+    {
+        "file": "users.py",
+        "test_file": "test_users.py",
+        "summary": "Single-module Python app; users.py holds find_user().",
+        "risk": "email normalization",
+        "root_cause": "find_user() looks up email directly without stripping whitespace or lowercasing.",
+        "detail": "return USERS.get(email)",
+        "addressed": "Case-sensitive and unstripped email lookup in find_user().",
+        "diff": _unified_diff(
+            "users.py",
+            "@@ -1,5 +1,5 @@",
+            [
+                ' USERS = {"alice@example.com": {"role": "admin"}, "bob@example.com": {"role": "dev"}}',
+                " ",
+                " ",
+                " def find_user(email: str) -> dict | None:",
+                "-    return USERS.get(email)  # BUG: case-sensitive and ignores surrounding whitespace",
+                "+    return USERS.get(email.strip().lower())",
+            ],
+        ),
+        "tests": ["uppercase and padded emails resolve to user"],
+        "review": "Diff normalizes email with strip().lower().",
+    },
+    {
+        "file": "pricing.py",
+        "test_file": "test_pricing.py",
+        "summary": "Single-module Python app; pricing.py holds apply_discount().",
+        "risk": "negative total",
+        "root_cause": "apply_discount() returns subtotal - discount without clamping at 0.0.",
+        "detail": "return subtotal - discount",
+        "addressed": "Negative total when discount exceeds subtotal.",
+        "diff": _unified_diff(
+            "pricing.py",
+            "@@ -1,2 +1,2 @@",
+            [
+                " def apply_discount(subtotal: float, discount: float) -> float:",
+                "-    return subtotal - discount",
+                "+    return max(0.0, subtotal - discount)",
+            ],
+        ),
+        "tests": ["discount larger than subtotal returns 0.0"],
+        "review": "Diff clamps discounted total to 0.0.",
+    },
+    {
+        "file": "calendar_utils.py",
+        "test_file": "test_calendar_utils.py",
+        "summary": "Single-module Python app; calendar_utils.py holds is_leap_year().",
+        "risk": "century leap year rule",
+        "root_cause": "is_leap_year() only checks year % 4 == 0 and ignores the 100/400 century rule.",
+        "detail": "return year % 4 == 0",
+        "addressed": "Gregorian century rule in is_leap_year().",
+        "diff": _unified_diff(
+            "calendar_utils.py",
+            "@@ -1,2 +1,2 @@",
+            [
+                " def is_leap_year(year: int) -> bool:",
+                "-    return year % 4 == 0",
+                "+    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)",
+            ],
+        ),
+        "tests": ["1900 is False and 2000 is True"],
+        "review": "Diff implements full Gregorian leap-year logic.",
+    },
+    {
+        "file": "limiter.py",
+        "test_file": "test_limiter.py",
+        "summary": "Single-module Python app; limiter.py holds is_allowed().",
+        "risk": "off-by-one rate limit boundary",
+        "root_cause": "is_allowed() uses <= instead of <, allowing one extra request at max_requests.",
+        "detail": "return current_count <= max_requests",
+        "addressed": "Off-by-one boundary in is_allowed().",
+        "diff": _unified_diff(
+            "limiter.py",
+            "@@ -1,2 +1,2 @@",
+            [
+                " def is_allowed(current_count: int, max_requests: int) -> bool:",
+                "-    return current_count <= max_requests",
+                "+    return current_count < max_requests",
+            ],
+        ),
+        "tests": ["request is rejected when current_count == max_requests"],
+        "review": "Diff rejects requests once current_count reaches max_requests.",
+    },
+]
 
 
 class MockLLM(LLM):
     """Deterministic canned answers for the bundled demo-app and UI eval workspaces."""
 
     def complete(self, agent: str, system: str, user: str) -> str:
-        if "pagination.py" in user and "auth.py" not in user:
-            data = {
-                "repository": {"architecture_summary": "Single-module Python app; pagination.py holds paginate().",
-                               "relevant_files": ["pagination.py", "test_pagination.py"],
-                               "risk_areas": ["page index calculation"], "missing_information": []},
-                "investigator": {"root_cause": "paginate() computes start = page * page_size instead of (page - 1) * page_size, skipping page 1.",
-                                 "evidence": [{"file": "pagination.py", "detail": "start = page * page_size"}],
-                                 "confidence": 0.95},
-                "coding": {"root_cause_addressed": "Off-by-one page offset in paginate().",
-                           "files_changed": ["pagination.py"], "diff": _pagination_diff(),
-                           "tests_required": ["page=1 returns first slice"],
-                           "potential_regressions": []},
-                "security": {"summary": "No security issues introduced.", "findings": []},
-                "reviewer": {"approval_recommendation": "approve", "blocking_issues": [],
-                             "suggestions": [], "evidence": ["Diff fixes 1-based page offset."], "confidence": 0.9},
-            }
-            return json.dumps(data[agent])
-
-        if "stats.py" in user and "auth.py" not in user:
-            data = {
-                "repository": {"architecture_summary": "Single-module Python app; stats.py holds average().",
-                               "relevant_files": ["stats.py", "test_stats.py"],
-                               "risk_areas": ["division by zero"], "missing_information": []},
-                "investigator": {"root_cause": "average() divides sum(numbers) by len(numbers) without checking for an empty list.",
-                                 "evidence": [{"file": "stats.py", "detail": "return sum(numbers) / len(numbers)"}],
-                                 "confidence": 0.95},
-                "coding": {"root_cause_addressed": "ZeroDivisionError on empty list in average().",
-                           "files_changed": ["stats.py"], "diff": _stats_diff(),
-                           "tests_required": ["average([]) returns 0.0"],
-                           "potential_regressions": []},
-                "security": {"summary": "No security issues introduced.", "findings": []},
-                "reviewer": {"approval_recommendation": "approve", "blocking_issues": [],
-                             "suggestions": [], "evidence": ["Diff guards empty list before dividing."], "confidence": 0.9},
-            }
-            return json.dumps(data[agent])
+        if "auth.py" not in user:
+            for spec in _MOCK_WORKSPACES:
+                if spec["file"] in user:
+                    data = {
+                        "repository": {"architecture_summary": spec["summary"],
+                                       "relevant_files": [spec["file"], spec["test_file"]],
+                                       "risk_areas": [spec["risk"]], "missing_information": []},
+                        "investigator": {"root_cause": spec["root_cause"],
+                                         "evidence": [{"file": spec["file"], "detail": spec["detail"]}],
+                                         "confidence": 0.95},
+                        "coding": {"root_cause_addressed": spec["addressed"],
+                                   "files_changed": [spec["file"]], "diff": spec["diff"],
+                                   "tests_required": spec["tests"],
+                                   "potential_regressions": []},
+                        "security": {"summary": "No security issues introduced.", "findings": []},
+                        "reviewer": {"approval_recommendation": "approve", "blocking_issues": [],
+                                     "suggestions": [], "evidence": [spec["review"]], "confidence": 0.9},
+                    }
+                    return json.dumps(data[agent])
 
         data = {
             "repository": {"architecture_summary": "Single-module Python app; auth.py holds login logic.",

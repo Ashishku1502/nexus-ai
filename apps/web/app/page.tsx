@@ -77,9 +77,12 @@ export default function Home() {
   const [agentStates, setAgentStates] = useState<Record<string, AgentState>>({});
   const [task, setTask] = useState<any>(null);
   const [approvals, setApprovals] = useState<any[]>([]);
+  const [history, setHistory] = useState<any[]>([]);
+  const [enabledAgents, setEnabledAgents] = useState<string[]>([...AGENTS]);
   const [busy, setBusy] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [deciding, setDeciding] = useState<string | null>(null);
+  const [comments, setComments] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
   const es = useRef<EventSource | null>(null);
 
@@ -160,6 +163,7 @@ export default function Home() {
       setToken(t.access_token);
       setEmail(cleanEmail);
       await ensureProject(workspaceName, t.access_token);
+      await loadHistory(t.access_token);
     } catch (e: any) {
       setMsg(String(e.message));
     } finally {
@@ -180,15 +184,56 @@ export default function Home() {
     }
   };
 
+  const loadHistory = async (tk = token) => {
+    const items = await call("/tasks", {}, tk);
+    setHistory(Array.isArray(items) ? items : []);
+  };
+
   const refresh = async (id: string) => {
     const d = await call(`/tasks/${id}`);
     setTask(d.task);
     setApprovals(d.approvals);
+    loadHistory().catch(() => {});
+  };
+
+  const openTask = async (id: string) => {
+    try {
+      setMsg("");
+      es.current?.close();
+      setBusy(false);
+      setEvents([]);
+      const [d, runs] = await Promise.all([call(`/tasks/${id}`), call(`/tasks/${id}/agents`)]);
+      setTask(d.task);
+      setApprovals(d.approvals);
+      const nextStates: Record<string, AgentState> = {};
+      if (Array.isArray(runs)) {
+        for (const r of runs) {
+          const durationMs =
+            r.started_at && r.finished_at
+              ? Math.max(0, new Date(r.finished_at).getTime() - new Date(r.started_at).getTime())
+              : undefined;
+          nextStates[r.agent_name] = { status: r.status, durationMs };
+        }
+      }
+      setAgentStates(nextStates);
+    } catch (e: any) {
+      setMsg(String(e.message));
+    }
+  };
+
+  const toggleAgent = (name: string) => {
+    setEnabledAgents((prev) =>
+      prev.includes(name) ? (prev.length > 1 ? prev.filter((a) => a !== name) : prev) : AGENTS.filter((a) => a === name || prev.includes(a))
+    );
   };
 
   const start = async () => {
     if (desc.trim().length < 10) {
       setMsg("Task description must be at least 10 characters.");
+      return;
+    }
+    if (enabledAgents.length === 0) {
+      setMsg("Select at least one agent.");
       return;
     }
     try {
@@ -199,7 +244,10 @@ export default function Home() {
       setTask(null);
       setApprovals([]);
       const pid = projectId ?? (await ensureProject(workspaceName));
-      const r = await call(`/projects/${pid}/tasks`, { method: "POST", body: JSON.stringify({ description: desc }) });
+      const r = await call(`/projects/${pid}/tasks`, {
+        method: "POST",
+        body: JSON.stringify({ description: desc, enabled_agents: enabledAgents }),
+      });
       const st = await call(`/tasks/${r.task_id}/stream-token`, { method: "POST" });
       es.current?.close();
       const src = new EventSource(`${API}/tasks/${r.task_id}/events?token=${encodeURIComponent(st.stream_token)}`);
@@ -237,7 +285,8 @@ export default function Home() {
     try {
       setMsg("");
       setDeciding(id);
-      await call(`/approvals/${id}/decision`, { method: "POST", body: JSON.stringify({ decision }) });
+      const comment = comments[id]?.trim() || undefined;
+      await call(`/approvals/${id}/decision`, { method: "POST", body: JSON.stringify({ decision, comment }) });
       if (task) await refresh(task.id);
     } catch (e: any) {
       setMsg(String(e.message));
@@ -254,6 +303,7 @@ export default function Home() {
     setAgentStates({});
     setTask(null);
     setApprovals([]);
+    setHistory([]);
     setMsg("");
   };
 
@@ -346,6 +396,24 @@ export default function Home() {
 
             <textarea rows={3} value={desc} onChange={(e) => setDesc(e.target.value)} />
 
+            <div className="agent-toggles" aria-label="Enabled agents">
+              {AGENTS.map((name) => {
+                const active = enabledAgents.includes(name);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={active}
+                    className={`chip${active ? " active" : ""}`}
+                    onClick={() => toggleAgent(name)}
+                  >
+                    {active ? "✓ " : ""}{name}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="row between" style={{ marginTop: 12 }}>
               <span className="muted" style={{ fontSize: 12 }}>
                 Changes are never auto-merged — every patch waits for your approval.
@@ -418,8 +486,13 @@ export default function Home() {
 
               {approvals.map((a) => (
                 <div className="approval-bar" key={a.id}>
-                  <div className="row">
+                  <div className="row" style={{ flex: 1, minWidth: 220 }}>
                     <span className={`badge badge-${a.status}`}>Approval: {a.status}</span>
+                    {a.comment && (
+                      <span className="muted" style={{ fontSize: 12.5 }}>
+                        “{a.comment}”
+                      </span>
+                    )}
                     {a.payload?.pr_url && (
                       <a className="pr-link" href={a.payload.pr_url} target="_blank" rel="noopener noreferrer">
                         View Pull Request →
@@ -427,7 +500,15 @@ export default function Home() {
                     )}
                   </div>
                   {a.status === "pending" && (
-                    <div className="row">
+                    <div className="row" style={{ flex: 2, justifyContent: "flex-end" }}>
+                      <input
+                        aria-label="Reviewer comment"
+                        placeholder="Optional reviewer note..."
+                        style={{ maxWidth: 240, padding: "7px 10px", fontSize: 12.5 }}
+                        disabled={deciding === a.id}
+                        value={comments[a.id] ?? ""}
+                        onChange={(e) => setComments((prev) => ({ ...prev, [a.id]: e.target.value }))}
+                      />
                       <button className="approve" disabled={deciding === a.id} onClick={() => decide(a.id, "approve")}>
                         {deciding === a.id ? "Applying..." : "Approve & Patch"}
                       </button>
@@ -497,6 +578,41 @@ export default function Home() {
                     <span className="ev-name">{e.event}</span>
                     {JSON.stringify(e.data)}
                   </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="card">
+            <div className="card-header">
+              <h2 className="card-title">Recent Tasks</h2>
+              <button className="chip" type="button" disabled={busy} onClick={() => loadHistory().catch((e) => setMsg(String(e.message)))}>
+                Refresh
+              </button>
+            </div>
+            {history.length === 0 ? (
+              <div className="muted">No past tasks yet.</div>
+            ) : (
+              <div className="history-list">
+                {history.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={busy}
+                    className={`history-item${task?.id === item.id ? " active" : ""}`}
+                    onClick={() => openTask(item.id)}
+                  >
+                    <div className="row between" style={{ width: "100%" }}>
+                      <span className={`badge badge-${item.status}`}>
+                        <span className="dot" />
+                        {String(item.status).replace(/_/g, " ")}
+                      </span>
+                      <span className="muted mono" style={{ fontSize: 11 }}>
+                        {new Date(item.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                    </div>
+                    <span className="history-desc">{item.description}</span>
+                  </button>
                 ))}
               </div>
             )}
