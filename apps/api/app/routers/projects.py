@@ -5,7 +5,7 @@ from ..db import get_db
 from ..deps import DECIDER_ROLES, get_current_user, org_roles
 from ..models import AuditLog, Project, User
 from ..sandbox import parse_test_command
-from ..schemas import ProjectIn, ProjectOut, ProjectPatch
+from ..schemas import AuditLogOut, ProjectIn, ProjectOut, ProjectPatch
 from ..workspace import _normalize_github_repo, resolve_workspace
 
 router = APIRouter(tags=["projects"])
@@ -15,6 +15,17 @@ router = APIRouter(tags=["projects"])
 def list_projects(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     orgs = list(org_roles(db, user))
     return db.scalars(select(Project).where(Project.organization_id.in_(orgs))).all()
+
+
+@router.get("/audit-logs", response_model=list[AuditLogOut])
+def list_audit_logs(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    orgs = list(org_roles(db, user))
+    return db.scalars(
+        select(AuditLog)
+        .where(AuditLog.organization_id.in_(orgs))
+        .order_by(AuditLog.created_at.desc())
+        .limit(50)
+    ).all()
 
 
 @router.post("/projects", response_model=ProjectOut, status_code=201)

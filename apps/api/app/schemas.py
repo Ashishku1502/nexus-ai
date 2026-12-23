@@ -92,3 +92,14 @@ class ApprovalOut(BaseModel):
 class DecisionIn(BaseModel):
     decision: Literal["approve", "reject"]
     comment: str | None = Field(default=None, max_length=1000)
+
+
+class AuditLogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    organization_id: str
+    actor_id: str | None
+    task_id: str | None
+    action: str
+    meta: dict | None
+    created_at: datetime

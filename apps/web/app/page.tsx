@@ -85,6 +85,7 @@ export default function Home() {
   const [task, setTask] = useState<any>(null);
   const [approvals, setApprovals] = useState<any[]>([]);
   const [history, setHistory] = useState<any[]>([]);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [enabledAgents, setEnabledAgents] = useState<string[]>([...AGENTS]);
   const [busy, setBusy] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -140,7 +141,7 @@ export default function Home() {
       setToken(savedToken);
       setEmail(savedEmail);
       ensureProject(workspaceName, savedToken)
-        .then(() => loadHistory(savedToken))
+        .then(() => Promise.all([loadHistory(savedToken), loadAuditLogs(savedToken)]))
         .catch(() => {});
     }
     return () => es.current?.close();
@@ -224,7 +225,7 @@ export default function Home() {
       setToken(t.access_token);
       setEmail(cleanEmail);
       await ensureProject(workspaceName, t.access_token);
-      await loadHistory(t.access_token);
+      await Promise.all([loadHistory(t.access_token), loadAuditLogs(t.access_token)]);
     } catch (e: any) {
       setMsg(String(e.message));
     } finally {
@@ -250,6 +251,11 @@ export default function Home() {
     setHistory(Array.isArray(items) ? items : []);
   };
 
+  const loadAuditLogs = async (tk = token) => {
+    const items = await call("/audit-logs", {}, tk);
+    setAuditLogs(Array.isArray(items) ? items : []);
+  };
+
   const applyAgentRuns = (runs: any[]) => {
     const nextStates: Record<string, AgentState> = {};
     const nextRuns: Record<string, any> = {};
@@ -271,6 +277,7 @@ export default function Home() {
     setApprovals(d.approvals);
     if (Array.isArray(runs) && runs.length > 0) applyAgentRuns(runs);
     loadHistory().catch(() => {});
+    loadAuditLogs().catch(() => {});
   };
 
   const openTask = async (id: string) => {
@@ -378,6 +385,7 @@ export default function Home() {
     setTask(null);
     setApprovals([]);
     setHistory([]);
+    setAuditLogs([]);
     setMsg("");
   };
 
@@ -752,6 +760,30 @@ export default function Home() {
                     </div>
                     <span className="history-desc">{item.description}</span>
                   </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="card">
+            <div className="card-header">
+              <h2 className="card-title">Audit Log</h2>
+              <button className="chip" type="button" disabled={busy} onClick={() => loadAuditLogs().catch((e) => setMsg(String(e.message)))}>
+                Refresh
+              </button>
+            </div>
+            {auditLogs.length === 0 ? (
+              <div className="muted">No audit events recorded yet.</div>
+            ) : (
+              <div className="event-log">
+                {auditLogs.map((a) => (
+                  <div className="ev" key={a.id}>
+                    <span className="ev-name">{a.action}</span>
+                    <span className="muted" style={{ fontSize: 11, marginRight: 6 }}>
+                      {new Date(a.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                    {a.meta ? JSON.stringify(a.meta) : ""}
+                  </div>
                 ))}
               </div>
             )}
