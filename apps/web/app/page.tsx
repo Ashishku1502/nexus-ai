@@ -120,6 +120,8 @@ export default function Home() {
     if (!r.ok) {
       if (r.status === 401 && tk) {
         es.current?.close();
+        window.sessionStorage.removeItem("nexus_token");
+        window.sessionStorage.removeItem("nexus_email");
         setToken(null);
         setProjectId(null);
       }
@@ -129,7 +131,19 @@ export default function Home() {
     return r.json();
   };
 
-  useEffect(() => () => es.current?.close(), []);
+  useEffect(() => {
+    const savedToken = window.sessionStorage.getItem("nexus_token");
+    const savedEmail = window.sessionStorage.getItem("nexus_email") ?? "";
+    if (savedToken) {
+      setToken(savedToken);
+      setEmail(savedEmail);
+      ensureProject(workspaceName, savedToken)
+        .then(() => loadHistory(savedToken))
+        .catch(() => {});
+    }
+    return () => es.current?.close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const ensureProject = async (ws: string, tk = token) => {
     const existing = await call("/projects", {}, tk);
@@ -203,6 +217,8 @@ export default function Home() {
       setMsg("");
       setAuthBusy(true);
       const t = await call(`/auth/${mode}`, { method: "POST", body: JSON.stringify({ email: cleanEmail, password }) }, null);
+      window.sessionStorage.setItem("nexus_token", t.access_token);
+      window.sessionStorage.setItem("nexus_email", cleanEmail);
       setToken(t.access_token);
       setEmail(cleanEmail);
       await ensureProject(workspaceName, t.access_token);
@@ -340,6 +356,8 @@ export default function Home() {
 
   const signOut = () => {
     es.current?.close();
+    window.sessionStorage.removeItem("nexus_token");
+    window.sessionStorage.removeItem("nexus_email");
     setToken(null);
     setProjectId(null);
     setEvents([]);
