@@ -92,6 +92,7 @@ export default function Home() {
   const [testCommand, setTestCommand] = useState("pytest -q");
   const [showRepoConfig, setShowRepoConfig] = useState(false);
   const [savingProject, setSavingProject] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [desc, setDesc] = useState(WORKSPACES[0].prompt);
   const [events, setEvents] = useState<Ev[]>([]);
   const [agentStates, setAgentStates] = useState<Record<string, AgentState>>({});
@@ -151,6 +152,9 @@ export default function Home() {
   };
 
   useEffect(() => {
+    const savedTheme = window.localStorage.getItem("nexus_theme") === "light" ? "light" : "dark";
+    setTheme(savedTheme);
+    document.documentElement.dataset.theme = savedTheme;
     const savedToken = window.sessionStorage.getItem("nexus_token");
     const savedEmail = window.sessionStorage.getItem("nexus_email") ?? "";
     if (savedToken) {
@@ -398,6 +402,13 @@ export default function Home() {
     }
   };
 
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    window.localStorage.setItem("nexus_theme", next);
+  };
+
   const signOut = () => {
     es.current?.close();
     window.sessionStorage.removeItem("nexus_token");
@@ -486,6 +497,9 @@ export default function Home() {
         <div className="row">
           <span className="badge badge-awaiting_approval mono">{workspaceName}</span>
           <span className="muted">{email}</span>
+          <button className="chip" type="button" onClick={toggleTheme}>
+            {theme === "dark" ? "Light mode" : "Dark mode"}
+          </button>
           <button className="secondary" onClick={signOut}>
             Sign out
           </button>
