@@ -454,7 +454,10 @@ export default function Home() {
   };
 
   const saveApiUrl = () => {
-    const cleaned = apiBaseInput.trim().replace(/\/+$/, "") || DEFAULT_API;
+    let cleaned = apiBaseInput.trim().replace(/\/+$/, "") || DEFAULT_API;
+    if (cleaned !== DEFAULT_API && !cleaned.endsWith("/api/v1")) {
+      cleaned = `${cleaned}/api/v1`;
+    }
     setApiBase(cleaned);
     setApiBaseInput(cleaned);
     if (cleaned === DEFAULT_API) window.localStorage.removeItem("nexus_api_url");
