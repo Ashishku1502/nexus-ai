@@ -523,9 +523,6 @@ export default function Home() {
             <a className="pr-link" href="https://github.com/Ashishku1502/nexus-ai" target="_blank" rel="noopener noreferrer">
               GitHub Repository →
             </a>
-            <a className="pr-link" href={`${apiBase.replace(/\/api\/v1$/, "")}/docs`} target="_blank" rel="noopener noreferrer">
-              API Docs (Swagger) →
-            </a>
           </div>
         </div>
       </div>
@@ -550,34 +547,6 @@ export default function Home() {
               </span>
               <button className="chip" type="button" onClick={toggleTheme}>
                 Switch to {theme === "dark" ? "Light" : "Dark"} mode
-              </button>
-            </div>
-          </div>
-
-          <div className="summary-box">
-            <div className="row between" style={{ marginBottom: 6 }}>
-              <div className="meta-label" style={{ marginBottom: 0 }}>API Connection</div>
-              {apiHealthy !== null && (
-                <span className={`badge ${apiHealthy ? "badge-completed" : "badge-failed"}`}>
-                  <span className="dot" />
-                  {apiHealthy ? "API online" : "API offline"}
-                </span>
-              )}
-            </div>
-            <div className="field" style={{ marginBottom: 8 }}>
-              <label className="label">Backend API Base URL</label>
-              <input
-                value={apiBaseInput}
-                placeholder="http://localhost:8000/api/v1"
-                onChange={(e) => setApiBaseInput(e.target.value)}
-              />
-            </div>
-            <div className="row">
-              <button type="button" className="secondary" onClick={saveApiUrl}>
-                Save API URL
-              </button>
-              <button type="button" className="chip" onClick={resetApiUrl}>
-                Reset default
               </button>
             </div>
           </div>
@@ -819,13 +788,6 @@ export default function Home() {
                   : "Create account"}
             </button>
 
-            {apiHealthy === false && (
-              <div className="error-box">
-                Backend API is unreachable at <span className="mono">{apiBase}</span>. From the project folder run{" "}
-                <span className="mono">python start.py</span>, or set{" "}
-                <span className="mono">NEXT_PUBLIC_API_URL</span>.
-              </div>
-            )}
             {msg && <div className="error-box">{msg}</div>}
           </div>
         </main>
@@ -849,12 +811,6 @@ export default function Home() {
           </div>
         </div>
         <div className="row">
-          {apiHealthy !== null && (
-            <span className={`badge ${apiHealthy ? "badge-completed" : "badge-failed"}`}>
-              <span className="dot" />
-              {apiHealthy ? "API online" : "API offline"}
-            </span>
-          )}
           <span className="badge badge-awaiting_approval mono">{workspaceName}</span>
           {me?.organizations?.[0] && (
             <span className="badge badge-pending" title={me.organizations[0].name}>
@@ -1016,13 +972,6 @@ export default function Home() {
                 {busy ? "Running pipeline..." : "Run agents (propose only)"}
               </button>
             </div>
-            {apiHealthy === false && (
-            <div className="error-box">
-              Backend API is unreachable at <span className="mono">{apiBase}</span>. From the project folder run{" "}
-              <span className="mono">python start.py</span>, or set{" "}
-              <span className="mono">NEXT_PUBLIC_API_URL</span>.
-            </div>
-          )}
           {msg && <div className="error-box">{msg}</div>}
           </section>
 
