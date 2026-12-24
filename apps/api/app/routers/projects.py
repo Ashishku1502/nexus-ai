@@ -36,18 +36,21 @@ def create_project(body: ProjectIn, user: User = Depends(get_current_user), db: 
         raise HTTPException(403, "Not allowed in this organization")
     try:
         resolve_workspace(body.workspace_name)
+        repo_normalized = None
         if body.github_repository and body.github_repository.strip():
-            _normalize_github_repo(body.github_repository)
+            repo_normalized = _normalize_github_repo(body.github_repository)
         if body.test_command:
             parse_test_command(body.test_command)
     except ValueError as e:
         raise HTTPException(400, str(e))
     p = Project(organization_id=org_id, name=body.name, workspace_name=body.workspace_name,
-                github_repository=body.github_repository.strip() if body.github_repository else None,
-                default_branch=body.default_branch, test_command=body.test_command)
+                github_repository=repo_normalized,
+                default_branch=(body.default_branch or "main").strip() or "main",
+                test_command=body.test_command)
     db.add(p)
     db.add(AuditLog(organization_id=org_id, actor_id=user.id, action="project.created", meta={"name": body.name}))
     db.commit()
+    db.refresh(p)
     return p
 
 
@@ -65,7 +68,10 @@ def update_project(project_id: str, body: ProjectPatch, user: User = Depends(get
             repo = body.github_repository.strip()
             p.github_repository = _normalize_github_repo(repo) if repo else None
         if body.default_branch is not None:
-            p.default_branch = body.default_branch.strip()
+            branch = body.default_branch.strip()
+            if not branch:
+                raise ValueError("default_branch cannot be empty")
+            p.default_branch = branch
         if body.test_command is not None:
             cmd = body.test_command.strip()
             if cmd:

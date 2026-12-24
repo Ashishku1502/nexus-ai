@@ -7,22 +7,18 @@ services:
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: nexus-ai-db
-          property: connectionString
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: LLM_PROVIDER
-        value: gemini
+        value: mock
       - key: GEMINI_API_KEY
         sync: false
       - key: GITHUB_TOKEN
         sync: false
+      - key: WORKSPACES_ROOT
+        value: /srv/workspaces
       - key: CORS_ORIGINS
-        value: https://your-nexus-web.vercel.app
+        value: https://web-five-pi-xzoztitnik.vercel.app
       - key: SANDBOX_MODE
         value: disabled
-
-databases:
-  - name: nexus-ai-db
-    plan: free

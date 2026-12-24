@@ -43,7 +43,7 @@ def decide(approval_id: str, body: DecisionIn, user: User = Depends(get_current_
         except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError, httpx.HTTPError) as exc:
             # Reopen the approval so the reviewer can fix the cause and retry.
             approval.status, task.status = "pending", "awaiting_approval"
-            approval.approved_by = approval.decided_at = None
+            approval.approved_by = approval.decided_at = approval.comment = None
             db.add(AuditLog(organization_id=task.organization_id, actor_id=user.id, task_id=task.id,
                             action="approval.apply_failed", meta={"error": type(exc).__name__}))
             db.commit()
