@@ -114,6 +114,7 @@ export default function Home() {
   const [historyFilter, setHistoryFilter] = useState("all");
   const [historyQuery, setHistoryQuery] = useState("");
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [auditFilter, setAuditFilter] = useState("all");
   const [sidebarTab, setSidebarTab] = useState<"all" | "pipeline" | "events" | "tasks" | "audit">("all");
   const [enabledAgents, setEnabledAgents] = useState<string[]>([...AGENTS]);
   const [busy, setBusy] = useState(false);
@@ -643,6 +644,7 @@ export default function Home() {
     setHistoryFilter("all");
     setHistoryQuery("");
     setAuditLogs([]);
+    setAuditFilter("all");
     setSidebarTab("all");
     setShowSettings(false);
     setShowAbout(false);
@@ -1177,6 +1179,18 @@ export default function Home() {
                 {label}
               </button>
             ))}
+            <button
+              type="button"
+              className="sidebar-tab"
+              style={{ marginLeft: "auto" }}
+              disabled={busy}
+              title="Refresh tasks, audit logs, and profile"
+              onClick={() =>
+                Promise.allSettled([loadHistory(), loadAuditLogs(), loadMe()]).catch(() => {})
+              }
+            >
+              ↻ Refresh
+            </button>
           </div>
 
           {(sidebarTab === "all" || sidebarTab === "pipeline") && (
@@ -1291,14 +1305,29 @@ export default function Home() {
               Past tasks saved for your organization. Search, filter by status, or click any task to reopen it.
             </p>
             {history.length > 0 && (
-              <input
-                aria-label="Search recent tasks"
-                placeholder="Search tasks..."
-                style={{ padding: "6px 10px", fontSize: 12.5, marginBottom: 10 }}
-                value={historyQuery}
-                disabled={busy}
-                onChange={(e) => setHistoryQuery(e.target.value)}
-              />
+              <div className="row" style={{ marginBottom: 10 }}>
+                <input
+                  aria-label="Search recent tasks"
+                  placeholder="Search tasks..."
+                  style={{ flex: 1, padding: "6px 10px", fontSize: 12.5 }}
+                  value={historyQuery}
+                  disabled={busy}
+                  onChange={(e) => setHistoryQuery(e.target.value)}
+                />
+                {(historyFilter !== "all" || historyQuery.trim()) && (
+                  <button
+                    className="chip"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setHistoryFilter("all");
+                      setHistoryQuery("");
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
             )}
             {(() => {
               const q = historyQuery.trim().toLowerCase();
@@ -1342,28 +1371,54 @@ export default function Home() {
           <section className="card">
             <div className="card-header">
               <h2 className="card-title">Audit Log</h2>
-              <button className="chip" type="button" disabled={busy} onClick={() => loadAuditLogs().catch((e) => setMsg(String(e.message)))}>
-                Refresh
-              </button>
+              <div className="row">
+                <select
+                  aria-label="Filter audit logs"
+                  style={{ width: "auto", padding: "4px 8px", fontSize: 12 }}
+                  value={auditFilter}
+                  disabled={busy}
+                  onChange={(e) => setAuditFilter(e.target.value)}
+                >
+                  <option value="all">All</option>
+                  <option value="user">Auth</option>
+                  <option value="project">Projects</option>
+                  <option value="task">Tasks</option>
+                  <option value="approval">Approvals</option>
+                </select>
+                <button className="chip" type="button" disabled={busy} onClick={() => loadAuditLogs().catch((e) => setMsg(String(e.message)))}>
+                  Refresh
+                </button>
+              </div>
             </div>
             <p className="card-sub">
               Recorded history of account, project, task, and approval actions in your organization.
             </p>
-            {auditLogs.length === 0 ? (
-              <div className="muted">No audit events recorded yet.</div>
-            ) : (
-              <div className="event-log">
-                {auditLogs.map((a) => (
-                  <div className="ev" key={a.id}>
-                    <span className="ev-name">{a.action}</span>
-                    <span className="muted" style={{ fontSize: 11, marginRight: 6 }}>
-                      {new Date(a.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                    {a.meta ? JSON.stringify(a.meta) : ""}
+            {(() => {
+              const filteredLogs =
+                auditFilter === "all"
+                  ? auditLogs
+                  : auditLogs.filter((a) => String(a.action ?? "").startsWith(`${auditFilter}.`));
+              if (filteredLogs.length === 0) {
+                return (
+                  <div className="muted">
+                    {auditLogs.length === 0 ? "No audit events recorded yet." : "No matching audit events."}
                   </div>
-                ))}
-              </div>
-            )}
+                );
+              }
+              return (
+                <div className="event-log">
+                  {filteredLogs.map((a) => (
+                    <div className="ev" key={a.id}>
+                      <span className="ev-name">{a.action}</span>
+                      <span className="muted" style={{ fontSize: 11, marginRight: 6 }}>
+                        {new Date(a.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                      {a.meta ? JSON.stringify(a.meta) : ""}
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </section>
           )}
         </aside>
