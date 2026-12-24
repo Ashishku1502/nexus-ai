@@ -37,6 +37,7 @@
 }
 
 * { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
 
 body {
   margin: 0;
@@ -391,8 +392,14 @@ button.chip.active {
   .approval-bar input { max-width: none !important; width: 100%; }
   .approval-bar button { flex: 1; }
   .step-row { padding: 8px 10px; gap: 8px; flex-wrap: wrap; }
+  .sidebar-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  button.sidebar-tab { flex-shrink: 0; white-space: nowrap; }
   .event-log, .history-list { max-height: 240px; }
   .modal-card { padding: 16px; border-radius: 14px; max-height: 92vh; }
   input, textarea, select { font-size: 16px; }
   button, .chip { min-height: 36px; }
+}
+
+@media (max-width: 380px) {
+  .stats-strip { grid-template-columns: 1fr; }
 }
