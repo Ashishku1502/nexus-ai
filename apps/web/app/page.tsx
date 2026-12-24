@@ -1161,13 +1161,13 @@ export default function Home() {
           <div className="sidebar-tabs" role="tablist" aria-label="Sidebar panels">
             {(
               [
-                ["all", "All"],
-                ["pipeline", "Pipeline"],
-                ["events", `Events (${events.length})`],
-                ["tasks", `Tasks (${history.length})`],
-                ["audit", `Audit (${auditLogs.length})`],
+                ["all", "All", null],
+                ["pipeline", "Pipeline", null],
+                ["events", "Events", events.length],
+                ["tasks", "Tasks", history.length],
+                ["audit", "Audit", auditLogs.length],
               ] as const
-            ).map(([key, label]) => (
+            ).map(([key, label, count]) => (
               <button
                 key={key}
                 type="button"
@@ -1177,12 +1177,12 @@ export default function Home() {
                 onClick={() => setSidebarTab(key)}
               >
                 {label}
+                {typeof count === "number" && <span className="sidebar-count">{count}</span>}
               </button>
             ))}
             <button
               type="button"
-              className="sidebar-tab"
-              style={{ marginLeft: "auto" }}
+              className="sidebar-refresh"
               disabled={busy}
               title="Refresh tasks, audit logs, and profile"
               onClick={() =>

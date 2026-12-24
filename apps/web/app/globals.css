@@ -174,17 +174,43 @@ button.auth-tab.active:hover:not(:disabled) { background: var(--accent-hover); c
 .stat-value.sky { color: var(--sky); }
 .grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 20px; align-items: start; }
 .sidebar-tabs {
-  display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;
-  padding: 6px; border-radius: 12px;
-  background: var(--surface); border: 1px solid var(--border);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 14px;
+  padding: 7px; border-radius: 14px;
+  background: var(--surface-glass); backdrop-filter: blur(12px);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
 }
 button.sidebar-tab {
+  display: inline-flex; align-items: center; gap: 5px;
   background: transparent; color: var(--muted); border: 1px solid transparent;
-  padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+  padding: 6px 10px; border-radius: 9px; font-size: 12px; font-weight: 600;
+  transition: background 0.15s, color 0.15s, transform 0.1s;
 }
 button.sidebar-tab:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 button.sidebar-tab.active {
-  background: var(--accent-soft); color: var(--accent); border-color: rgba(16, 185, 129, 0.35);
+  background: linear-gradient(135deg, #10b981, #0ea5e9); color: #04120c;
+  border-color: transparent; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
+}
+.sidebar-count {
+  font-family: var(--font-mono), monospace; font-size: 10.5px; font-weight: 700;
+  padding: 1px 6px; border-radius: 999px;
+  background: var(--surface-3); color: var(--text);
+}
+button.sidebar-tab.active .sidebar-count {
+  background: rgba(4, 18, 12, 0.22); color: #04120c;
+}
+button.sidebar-refresh {
+  margin-left: auto;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+  padding: 6px 10px; border-radius: 9px; font-size: 12px; font-weight: 600;
+}
+button.sidebar-refresh:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); background: var(--surface-3); }
+.dashboard-sidebar .card {
+  border-top: 2px solid rgba(16, 185, 129, 0.35);
+}
+.event-log::-webkit-scrollbar, .history-list::-webkit-scrollbar { width: 6px; }
+.event-log::-webkit-scrollbar-thumb, .history-list::-webkit-scrollbar-thumb {
+  background: var(--border-strong); border-radius: 999px;
 }
 @media (min-width: 961px) {
   .dashboard-sidebar { position: sticky; top: 18px; }
